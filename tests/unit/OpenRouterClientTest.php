@@ -25,6 +25,9 @@ try {
         if ($model === 'test/rate-limit') {
             return ['status' => 429, 'body' => '{"error":{"message":"rate limited"}}', 'error' => ''];
         }
+        if ($model === 'test/timeout') {
+            return ['status' => 0, 'body' => '', 'error' => 'timeout'];
+        }
         return ['status' => 500, 'body' => '{"error":{"message":"server error"}}', 'error' => ''];
     };
     $client = new OpenRouterClient(
@@ -48,6 +51,7 @@ try {
         'test/bad-request' => 400,
         'test/rate-limit' => 429,
         'test/server-error' => 500,
+        'test/timeout' => 0,
     ] as $model => $expectedStatus) {
         $result = $client->chat([['role' => 'user', 'content' => 'Test']], [
             'model' => $model,

@@ -26,7 +26,7 @@ class AICourseWriter
     /**
      * @return array<string, mixed>
      */
-    public function apply(int $jobId, int $adminId): array
+    public function apply(int $jobId, int $adminId, ?string $traceId = null): array
     {
         if ($jobId <= 0) {
             return $this->error('A valid job id is required.', 422);
@@ -135,6 +135,7 @@ class AICourseWriter
 
             if ($this->audit !== null) {
                 $this->audit->log($adminId, 'course.applied', 'ai_job', (string) $jobId, [
+                    'trace_id' => $traceId,
                     'course_id' => $courseId,
                     'modules' => $counts['modules'],
                     'lessons' => $counts['lessons'],

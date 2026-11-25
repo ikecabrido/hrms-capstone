@@ -85,6 +85,7 @@ return [
     'pdo' => $pdo,
     'employeeId' => $employeeId,
     'role' => $role,
+    'trace_id' => bin2hex(random_bytes(16)),
     'authorization' => new AIAuthorization($pdo),
     'audit' => new AIAudit($pdo),
 ];

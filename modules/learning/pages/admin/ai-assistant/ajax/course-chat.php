@@ -125,6 +125,7 @@ try {
     ], $ctx['employeeId']);
 
     $ctx['audit']->log($ctx['employeeId'], 'course_chat.completed', 'course', null, [
+        'trace_id' => $ctx['trace_id'],
         'success' => !empty($result['success']) ? 1 : 0,
         'model' => (string) ($result['model'] ?? ''),
         'http_status' => (int) ($result['http_status'] ?? 0),
