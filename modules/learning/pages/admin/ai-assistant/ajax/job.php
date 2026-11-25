@@ -41,7 +41,8 @@ try {
                 'model' => (string) ($_POST['model'] ?? ''),
             ],
             array_slice($selectedSkillIds, 0, 50),
-            array_slice($excludedEvidence, 0, 20)
+            array_slice($excludedEvidence, 0, 20),
+            $ctx['trace_id']
         );
         aiEndpointJson((int) ($result['http_status'] ?? 200), $result);
     }

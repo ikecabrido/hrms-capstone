@@ -70,7 +70,8 @@ class AICourseGenerator
         int $learnerId,
         array $brief,
         array $selectedSkillIds = [],
-        array $excludedEvidence = []
+        array $excludedEvidence = [],
+        ?string $traceId = null
     ): array {
         if ($adminId <= 0) {
             return $this->error('An admin session is required.', 401);
@@ -116,9 +117,9 @@ class AICourseGenerator
         $context = is_array($contextResult['provider_context'] ?? null)
             ? $contextResult['provider_context']
             : $contextResult['context'];
-        $this->traceId = is_string($context['trace_id'] ?? null)
+        $this->traceId = $traceId ?: (is_string($context['trace_id'] ?? null)
             ? (string) $context['trace_id']
-            : bin2hex(random_bytes(16));
+            : bin2hex(random_bytes(16)));
         $evidenceGate = (new AIEvidencePolicy())->evaluate([
             'employee_status' => 'Active',
             'skill_source' => $context['skills']['source'] ?? 'limited',

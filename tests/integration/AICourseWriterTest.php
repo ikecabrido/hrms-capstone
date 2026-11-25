@@ -31,6 +31,11 @@ try {
                 $this->fakePdo->jobStatus = 'applied';
                 $this->fakePdo->courseId = (int) ($this->params[':course_id'] ?? 501);
             }
+            if ($this->fakePdo->failLesson
+                && stripos($this->sql, 'INSERT INTO ld_lesson') !== false
+            ) {
+                throw new RuntimeException('Injected lesson insert failure.');
+            }
             return true;
         }
 
@@ -52,6 +57,8 @@ try {
     {
         public string $jobStatus = 'ready';
         public int $courseId = 501;
+        public bool $failLesson = false;
+        public int $rollbackCount = 0;
         private int $nextId = 500;
 
         public function __construct()
@@ -69,6 +76,12 @@ try {
         }
 
         public function rollBack(): bool
+        {
+            $this->rollbackCount++;
+            return true;
+        }
+
+        public function inTransaction(): bool
         {
             return true;
         }
@@ -122,6 +135,14 @@ try {
     $second = $writer->apply(77, 101);
     if (!($second['success'] ?? false) || (int) ($second['course_id'] ?? 0) !== 501) {
         throw new RuntimeException('Repeated apply did not return the existing course ID.');
+    }
+    $failedPdo = new FakeWriterPDO();
+    $failedPdo->jobStatus = 'ready';
+    $failedPdo->failLesson = true;
+    $failedWriter = new AICourseWriter($failedPdo);
+    $failed = $failedWriter->apply(77, 101);
+    if (($failed['success'] ?? false) !== false || $failedPdo->rollbackCount < 1) {
+        throw new RuntimeException('Writer failure did not roll back the draft course transaction.');
     }
     echo "PASS writer rollback and idempotency seam\n";
     exit(0);

@@ -81,11 +81,19 @@ try {
     aiEndpointError(503, 'The AI assistant is unavailable.');
 }
 
+$traceId = bin2hex(random_bytes(16));
+$audit = new AIAudit($pdo);
+$audit->log($employeeId, 'ai_endpoint.authorized', 'ai_scope', null, [
+    'trace_id' => $traceId,
+    'role' => $role,
+    'scope' => 'learning_ai',
+]);
+
 return [
     'pdo' => $pdo,
     'employeeId' => $employeeId,
     'role' => $role,
-    'trace_id' => bin2hex(random_bytes(16)),
+    'trace_id' => $traceId,
     'authorization' => new AIAuthorization($pdo),
-    'audit' => new AIAudit($pdo),
+    'audit' => $audit,
 ];
