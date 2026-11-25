@@ -106,7 +106,8 @@ class AICourseGenerator
             $contextResult = (new AICourseContext($this->pdo))->build(
                 $learnerId,
                 $brief['selected_skill_ids'],
-                $brief['excluded_evidence']
+                $brief['excluded_evidence'],
+                $traceId
             );
         } catch (Throwable $e) {
             return $this->error('The trainee context could not be prepared.', 500);
@@ -834,6 +835,7 @@ class AICourseGenerator
 
         $options = [
             'model' => (string) $job['model'],
+            'trace_id' => $this->traceId,
             'max_tokens' => $maxTokens,
             'temperature' => $this->floatSetting('temperature', 0.3, 0.0, 1.0),
         ];

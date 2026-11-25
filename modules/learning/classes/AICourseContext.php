@@ -138,7 +138,7 @@ class AICourseContext
      * @param string[] $excludedEvidence
      * @return array<string, mixed>
      */
-    public function build(int $employeeId, array $selectedSkillIds = [], array $excludedEvidence = []): array
+    public function build(int $employeeId, array $selectedSkillIds = [], array $excludedEvidence = [], ?string $traceId = null): array
     {
         if ($employeeId <= 0) {
             return ['success' => false, 'message' => 'Choose a trainee first.'];
@@ -447,11 +447,10 @@ class AICourseContext
 
         $providerContext = self::minimizeContext($context);
         $providerContext['evidence'] = $evidence;
-        try {
-            $providerContext['trace_id'] = bin2hex(random_bytes(16));
-        } catch (Throwable $e) {
-            $providerContext['trace_id'] = sha1($employeeId . '|' . microtime(true));
-        }
+        $providerContext['trace_id'] = $traceId !== null
+            && preg_match('/^[a-f0-9]{32}$/', $traceId) === 1
+            ? $traceId
+            : bin2hex(random_bytes(16));
 
         return [
             'success' => true,

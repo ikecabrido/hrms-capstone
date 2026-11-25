@@ -16,6 +16,7 @@ class OpenRouterClient
     /** @var array<string, mixed> */
     private array $settings;
     private string $baseUrl;
+    private ?string $activeTraceId = null;
 
     /**
      * @param callable|null $transport function(string $url, string[] $headers, string $body, int $timeout): array
@@ -98,6 +99,8 @@ class OpenRouterClient
     public function chat(array $messages, array $options = [], int $employeeId = 0): array
     {
         $startedAt = microtime(true);
+        $traceId = isset($options['trace_id']) ? trim((string) $options['trace_id']) : '';
+        $this->activeTraceId = preg_match('/^[a-f0-9]{32}$/', $traceId) === 1 ? $traceId : null;
         $requestedModel = isset($options['model']) ? trim((string) $options['model']) : '';
         $model = $this->resolveModel($requestedModel);
         if ($model === null) {
@@ -482,6 +485,7 @@ class OpenRouterClient
         return [
             'success' => true,
             'message' => 'Provider response received.',
+            'trace_id' => $this->activeTraceId,
             'http_status' => 200,
             'content' => $content,
             'model' => $model !== '' ? $model : $requestedModel,
@@ -587,6 +591,7 @@ class OpenRouterClient
         return [
             'success' => false,
             'message' => $message,
+            'trace_id' => $this->activeTraceId,
             'http_status' => $httpStatus,
             'content' => null,
             'model' => null,

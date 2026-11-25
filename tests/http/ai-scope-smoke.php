@@ -8,6 +8,57 @@ try {
     if (!is_file($bootstrap) || !is_file($jobEndpoint)) {
         throw new RuntimeException('AI endpoint seam is missing.');
     }
+
+    $port = random_int(24000, 24999);
+    $router = $root . '/tests/http/ai-test-router.php';
+    $command = [
+        PHP_BINARY,
+        '-S',
+        '127.0.0.1:' . $port,
+        '-t',
+        $root,
+        $router,
+    ];
+    $pipes = [];
+    $process = proc_open($command, [
+        0 => ['pipe', 'r'],
+        1 => ['pipe', 'w'],
+        2 => ['pipe', 'w'],
+    ], $pipes, $root);
+    if (!is_resource($process)) {
+        throw new RuntimeException('Could not start local PHP test server.');
+    }
+    fclose($pipes[0]);
+    usleep(250000);
+
+    $context = stream_context_create([
+        'http' => [
+            'method' => 'GET',
+            'ignore_errors' => true,
+            'timeout' => 3,
+        ],
+    ]);
+    $body = @file_get_contents(
+        'http://127.0.0.1:' . $port . '/modules/learning/pages/admin/ai-assistant/ajax/job.php',
+        false,
+        $context
+    );
+    $status = 0;
+    foreach ($http_response_header ?? [] as $header) {
+        if (preg_match('/^HTTP\/\S+\s+(\d+)/', $header, $matches)) {
+            $status = (int) $matches[1];
+        }
+    }
+    if ($status !== 401) {
+        proc_terminate($process);
+        throw new RuntimeException('Unauthenticated job endpoint did not return HTTP 401.');
+    }
+    $json = json_decode((string) $body, true);
+    if (!is_array($json) || ($json['success'] ?? true) !== false) {
+        proc_terminate($process);
+        throw new RuntimeException('Unauthenticated job endpoint returned an invalid JSON shape.');
+    }
+    proc_terminate($process);
     require_once $root . '/modules/learning/classes/CSRF.php';
     require_once $root . '/modules/learning/classes/AIAuthorization.php';
 

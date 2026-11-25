@@ -23,6 +23,7 @@ $tests = [
     'reference_validation' => 'tests/unit/AICourseContextTest.php',
     'csrf_role_smoke' => 'tests/http/ai-scope-smoke.php',
     'course_writer_rollback_idempotency' => 'tests/integration/AICourseWriterTest.php',
+    'trace_correlation' => 'tests/integration/AITraceCorrelationTest.php',
 ];
 
 $selected = [];

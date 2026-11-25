@@ -118,6 +118,7 @@ $messages[] = ['role' => 'user', 'content' => $question];
 try {
     $client = new OpenRouterClient($ctx['pdo']);
     $result = $client->chat($messages, [
+        'trace_id' => $ctx['trace_id'],
         'max_tokens' => 600,
         'temperature' => 0.4,
         'max_retries' => 0,
