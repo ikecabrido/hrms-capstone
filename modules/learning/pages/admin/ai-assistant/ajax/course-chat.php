@@ -35,6 +35,7 @@ $courseStmt = $ctx['pdo']->prepare(
     'SELECT id, instructor_id, title, description, category, difficulty
        FROM ld_course
       WHERE id = :id
+        AND status <> "archived"
       LIMIT 1'
 );
 $courseStmt->execute([':id' => $courseId]);

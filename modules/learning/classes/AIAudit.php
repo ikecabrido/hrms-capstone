@@ -23,16 +23,20 @@ class AIAudit
      */
     public static function sanitizeMetadata(array $metadata): array
     {
-        $forbiddenKeys = [
-            'api_key', 'ciphertext', 'nonce', 'master_key', 'provider_key',
-            'prompt', 'context', 'request', 'response', 'raw_exception',
-            'brief', 'brief_json', 'context_json', 'request_json', 'response_json',
+        $allowedKeys = [
+            'model', 'outcome', 'status', 'http_status', 'latency_ms',
+            'prompt_tokens', 'completion_tokens', 'estimated_cost_usd',
+            'trace_id', 'evidence_state', 'validation_category', 'step',
+            'attempt', 'attempt_count', 'key_fingerprint', 'key_last4',
+            'role', 'scope', 'action', 'entity_type', 'entity_id', 'count',
+            'success', 'type', 'blocking', 'modules', 'learner_id', 'owner_id',
+            'course_id', 'reason',
         ];
         $sanitized = [];
 
         foreach ($metadata as $key => $value) {
             $normalized = strtolower(preg_replace('/[^a-z0-9_]+/', '_', (string) $key) ?? '');
-            if (in_array($normalized, $forbiddenKeys, true)) {
+            if (!in_array($normalized, $allowedKeys, true)) {
                 continue;
             }
             if (is_array($value)) {
@@ -47,6 +51,13 @@ class AIAudit
 
     public function log(int $employeeId, string $action, ?string $entityType = null, ?string $entityId = null, array $metadata = []): void
     {
+        if (!isset($metadata['trace_id'])) {
+            try {
+                $metadata['trace_id'] = bin2hex(random_bytes(16));
+            } catch (Throwable $e) {
+                $metadata['trace_id'] = sha1($action . '|' . $employeeId . '|' . microtime(true));
+            }
+        }
         $metadata = self::sanitizeMetadata($metadata);
         $json = null;
         if ($metadata !== []) {

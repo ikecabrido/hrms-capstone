@@ -115,6 +115,22 @@ class AICourseGenerator
         $context = is_array($contextResult['provider_context'] ?? null)
             ? $contextResult['provider_context']
             : $contextResult['context'];
+        $evidenceGate = (new AIEvidencePolicy())->evaluate([
+            'employee_status' => 'Active',
+            'skill_source' => $context['skills']['source'] ?? 'limited',
+            'skill_snapshot_age_days' => 0,
+            'limited_evidence' => $context['limited_evidence'] ?? false,
+            'evidence' => $context['evidence'] ?? [],
+        ], 'course_generation');
+        if (!$evidenceGate['allowed']) {
+            return [
+                'success' => false,
+                'message' => 'Critical trainee evidence is missing or stale.',
+                'blocking' => $evidenceGate['blocking'],
+                'warnings' => $evidenceGate['warnings'],
+                'http_status' => 422,
+            ];
+        }
 
         $model = null;
         if ($brief['model'] !== '') {

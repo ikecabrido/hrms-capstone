@@ -612,6 +612,16 @@
                     label.appendChild(input);
                     label.appendChild(make('span', '', item.label || item.key || 'Evidence'));
                     label.appendChild(make('small', '', '(' + Number(item.count || 0) + ')'));
+                    var detail = item.source || '';
+                    if (item.as_of) {
+                        detail += (detail ? ' · ' : '') + item.as_of;
+                    }
+                    if (item.freshness) {
+                        detail += (detail ? ' · ' : '') + item.freshness;
+                    }
+                    if (detail) {
+                        label.appendChild(make('small', 'ai-evidence-date', detail));
+                    }
                     list.appendChild(label);
                 });
                 box.appendChild(list);

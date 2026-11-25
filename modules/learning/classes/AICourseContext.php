@@ -441,7 +441,7 @@ class AICourseContext
                 'as_of' => $snapshotUsed ? (string) $snapshot['snapshot_date'] : null,
                 'freshness' => $snapshotUsed ? ($snapshot['stale'] ? 'stale' : 'current') : 'missing',
                 'coverage' => $snapshotUsed ? 'limited' : 'missing',
-                'critical' => $source === 'snapshot',
+                'critical' => $source !== 'live',
             ],
         ];
 
@@ -530,6 +530,7 @@ class AICourseContext
                JOIN ld_course c ON c.id = e.course_id
               WHERE e.learner_id = :learner_id
                 AND e.status <> 'withdrawn'
+                AND c.status <> 'archived'
               ORDER BY CASE WHEN e.status = 'completed' THEN 1 ELSE 0 END,
                        e.completed_at DESC, e.id DESC"
         );

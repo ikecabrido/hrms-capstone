@@ -39,6 +39,15 @@ try {
         ],
     ], 'learning_recommendation');
     $assert($blocked['allowed'] === false, 'Stale critical evidence must block consequential actions.');
+    $missing = $policy->evaluate([
+        'employee_status' => 'Active',
+        'skill_source' => 'limited',
+        'limited_evidence' => true,
+        'evidence' => [
+            ['key' => 'snapshot', 'source' => 'none', 'as_of' => null, 'freshness' => 'missing', 'coverage' => 'missing', 'critical' => true],
+        ],
+    ], 'course_generation');
+    $assert($missing['allowed'] === false, 'Missing critical evidence must block provider actions.');
 
     $providerSafe = AICourseContext::minimizeContext([
         'trainee' => [

@@ -19,9 +19,13 @@ try {
         'outcome' => 'success',
         'prompt' => 'sensitive prompt',
         'context_json' => '{"name":"Sensitive"}',
+        'body' => 'sensitive body',
+        'employee_name' => 'Sensitive Employee',
+        'exception_message' => 'raw exception',
         'key_fingerprint' => 'abcd1234',
     ]);
-    if (isset($sanitized['prompt']) || isset($sanitized['context_json'])) {
+    if (isset($sanitized['prompt']) || isset($sanitized['context_json']) || isset($sanitized['body'])
+        || isset($sanitized['employee_name']) || isset($sanitized['exception_message'])) {
         throw new RuntimeException('Audit sanitizer leaked prompt or context.');
     }
     if (($sanitized['model'] ?? '') !== 'test/model' || ($sanitized['key_fingerprint'] ?? '') !== 'abcd1234') {

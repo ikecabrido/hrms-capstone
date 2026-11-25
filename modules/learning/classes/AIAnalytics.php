@@ -115,17 +115,23 @@ class AIAnalytics
     /**
      * @return array<int, array<string, mixed>>
      */
-    public function exportRows(int $days): array
+    public function exportRows(int $days, ?int $createdBy = null): array
     {
         $days = $this->normalizeDays($days);
-        $stmt = $this->pdo->query(
-            "SELECT j.id, j.status, j.model, j.prompt_tokens, j.completion_tokens,
+        $sql = "SELECT j.id, j.status, j.model, j.prompt_tokens, j.completion_tokens,
                     j.estimated_cost_usd, j.created_at, j.applied_at
                FROM ld_ai_course_job j
-              WHERE j.created_at >= DATE_SUB(NOW(), INTERVAL " . $days . " DAY)
+              WHERE j.created_at >= DATE_SUB(NOW(), INTERVAL " . $days . " DAY)";
+        $params = [];
+        if ($createdBy !== null && $createdBy > 0) {
+            $sql .= ' AND j.created_by = :created_by';
+            $params[':created_by'] = $createdBy;
+        }
+        $sql .= "
               ORDER BY j.id DESC
-              LIMIT 5000"
-        );
+              LIMIT 5000";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
 
         return $stmt ? ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
     }

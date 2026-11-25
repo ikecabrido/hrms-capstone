@@ -41,7 +41,10 @@ try {
     if (!in_array($range, [7, 30, 90], true)) {
         $range = 30;
     }
-    $rows = (new AIAnalytics($pdo))->exportRows($range);
+    $rows = (new AIAnalytics($pdo))->exportRows(
+        $range,
+        (int) $_SESSION['employee_id']
+    );
 } catch (Throwable $e) {
     http_response_code(503);
     echo 'The export is unavailable.';
