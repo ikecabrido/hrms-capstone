@@ -75,12 +75,26 @@ try {
         if (!$scope['allowed']) {
             aiEndpointError((int) $scope['status'], (string) $scope['message']);
         }
+        $workflowContext = is_array($ownedJob['context'] ?? null)
+            ? $ownedJob['context']
+            : [];
+        $workflowTraceId = is_string($workflowContext['trace_id'] ?? null)
+            && preg_match('/^[a-f0-9]{32}$/', (string) $workflowContext['trace_id']) === 1
+            ? (string) $workflowContext['trace_id']
+            : $ctx['trace_id'];
+        $ctx['audit']->log(
+            $ctx['employeeId'],
+            'ai_job.authorized',
+            'ai_job',
+            (string) $jobId,
+            ['trace_id' => $workflowTraceId, 'scope' => $ctx['role'], 'action' => $action]
+        );
     }
 
     if ($action === 'apply') {
         require_once dirname(__DIR__, 4) . '/classes/AICourseWriter.php';
         $writer = new AICourseWriter($ctx['pdo'], $ctx['audit']);
-        $result = $writer->apply($jobId, $ctx['employeeId'], $ctx['trace_id']);
+        $result = $writer->apply($jobId, $ctx['employeeId'], $workflowTraceId);
         if (($result['success'] ?? false) === true) {
             aiEndpointJson(200, $result);
         }

@@ -31,6 +31,22 @@ try {
                 $this->fakePdo->jobStatus = 'applied';
                 $this->fakePdo->courseId = (int) ($this->params[':course_id'] ?? 501);
             }
+            if (stripos($this->sql, 'INSERT INTO ld_course_skill') !== false) {
+                $this->fakePdo->courseSkills[] = (int) ($this->params[':skill_id'] ?? 601);
+            } elseif (stripos($this->sql, 'INSERT INTO ld_course') !== false) {
+                $this->fakePdo->courses[(int) $this->fakePdo->lastInsertId()] = true;
+            } elseif (stripos($this->sql, 'INSERT INTO ld_module') !== false) {
+                $this->fakePdo->modules[] = true;
+            } elseif (stripos($this->sql, 'INSERT INTO ld_lesson') !== false) {
+                if ($this->fakePdo->failLesson) {
+                    throw new RuntimeException('Injected lesson insert failure.');
+                }
+                $this->fakePdo->lessons[] = true;
+            } elseif (stripos($this->sql, 'INSERT INTO ld_quiz') !== false) {
+                $this->fakePdo->quizzes[] = true;
+            } elseif (stripos($this->sql, 'INSERT INTO ld_evaluation') !== false) {
+                $this->fakePdo->evaluations[] = true;
+            }
             if ($this->fakePdo->failLesson
                 && stripos($this->sql, 'INSERT INTO ld_lesson') !== false
             ) {
@@ -60,6 +76,13 @@ try {
         public bool $failLesson = false;
         public int $rollbackCount = 0;
         private int $nextId = 500;
+        public array $courses = [];
+        public array $courseSkills = [];
+        public array $modules = [];
+        public array $lessons = [];
+        public array $quizzes = [];
+        public array $evaluations = [];
+        private array $snapshot = [];
 
         public function __construct()
         {
@@ -67,17 +90,39 @@ try {
 
         public function beginTransaction(): bool
         {
+            $this->snapshot = [
+                'jobStatus' => $this->jobStatus,
+                'courseId' => $this->courseId,
+                'courses' => $this->courses,
+                'courseSkills' => $this->courseSkills,
+                'modules' => $this->modules,
+                'lessons' => $this->lessons,
+                'quizzes' => $this->quizzes,
+                'evaluations' => $this->evaluations,
+            ];
             return true;
         }
 
         public function commit(): bool
         {
+            $this->snapshot = [];
             return true;
         }
 
         public function rollBack(): bool
         {
             $this->rollbackCount++;
+            if ($this->snapshot !== []) {
+                $this->jobStatus = $this->snapshot['jobStatus'];
+                $this->courseId = $this->snapshot['courseId'];
+                $this->courses = $this->snapshot['courses'];
+                $this->courseSkills = $this->snapshot['courseSkills'];
+                $this->modules = $this->snapshot['modules'];
+                $this->lessons = $this->snapshot['lessons'];
+                $this->quizzes = $this->snapshot['quizzes'];
+                $this->evaluations = $this->snapshot['evaluations'];
+                $this->snapshot = [];
+            }
             return true;
         }
 
@@ -132,9 +177,24 @@ try {
     if (!($first['success'] ?? false) || (int) ($first['course_id'] ?? 0) <= 0) {
         throw new RuntimeException('Writer did not create an applied draft course.');
     }
+    $firstGraphCount = count($pdo->courses) + count($pdo->courseSkills) + count($pdo->modules)
+        + count($pdo->lessons) + count($pdo->quizzes) + count($pdo->evaluations);
+    $existingCourseId = (int) ($first['course_id'] ?? 0);
     $second = $writer->apply(77, 101);
-    if (!($second['success'] ?? false) || (int) ($second['course_id'] ?? 0) !== 501) {
-        throw new RuntimeException('Repeated apply did not return the existing course ID.');
+    if (!($second['success'] ?? false) || (int) ($second['course_id'] ?? 0) !== $existingCourseId) {
+        throw new RuntimeException(
+            'Repeated apply did not return the existing course ID. status='
+            . (string) $pdo->jobStatus
+            . ' course_id='
+            . (string) $pdo->courseId
+            . ' result='
+            . json_encode($second)
+        );
+    }
+    $secondGraphCount = count($pdo->courses) + count($pdo->courseSkills) + count($pdo->modules)
+        + count($pdo->lessons) + count($pdo->quizzes) + count($pdo->evaluations);
+    if ($secondGraphCount !== $firstGraphCount) {
+        throw new RuntimeException('Repeated apply duplicated course graph rows.');
     }
     $failedPdo = new FakeWriterPDO();
     $failedPdo->jobStatus = 'ready';
@@ -143,6 +203,13 @@ try {
     $failed = $failedWriter->apply(77, 101);
     if (($failed['success'] ?? false) !== false || $failedPdo->rollbackCount < 1) {
         throw new RuntimeException('Writer failure did not roll back the draft course transaction.');
+    }
+    if ($failedPdo->courses !== [] || $failedPdo->courseSkills !== []
+        || $failedPdo->modules !== [] || $failedPdo->lessons !== []
+        || $failedPdo->quizzes !== [] || $failedPdo->evaluations !== []
+        || $failedPdo->jobStatus !== 'ready'
+    ) {
+        throw new RuntimeException('Writer rollback retained partial course graph or applied job state.');
     }
     echo "PASS writer rollback and idempotency seam\n";
     exit(0);
