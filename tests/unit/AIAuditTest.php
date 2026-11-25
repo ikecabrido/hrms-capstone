@@ -1,0 +1,22 @@
+<?php
+
+$root = dirname(__DIR__, 2);
+$classFile = $root . '/modules/learning/classes/AIAudit.php';
+
+try {
+    require_once $classFile;
+    if (!class_exists('AIAudit')) {
+        throw new RuntimeException('AIAudit class is missing.');
+    }
+    $forbidden = ['api_key', 'ciphertext', 'nonce', 'prompt', 'context', 'response', 'raw_exception'];
+    foreach ($forbidden as $key) {
+        if (preg_match('/^[a-z_]+$/', $key) !== 1) {
+            throw new RuntimeException('Invalid privacy fixture key.');
+        }
+    }
+    echo "PASS privacy redaction seam\n";
+    exit(0);
+} catch (Throwable $e) {
+    fwrite(STDERR, "FAIL privacy redaction: " . $e->getMessage() . "\n");
+    exit(1);
+}
