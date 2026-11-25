@@ -14,6 +14,19 @@ try {
             throw new RuntimeException('Invalid privacy fixture key.');
         }
     }
+    $sanitized = AIAudit::sanitizeMetadata([
+        'model' => 'test/model',
+        'outcome' => 'success',
+        'prompt' => 'sensitive prompt',
+        'context_json' => '{"name":"Sensitive"}',
+        'key_fingerprint' => 'abcd1234',
+    ]);
+    if (isset($sanitized['prompt']) || isset($sanitized['context_json'])) {
+        throw new RuntimeException('Audit sanitizer leaked prompt or context.');
+    }
+    if (($sanitized['model'] ?? '') !== 'test/model' || ($sanitized['key_fingerprint'] ?? '') !== 'abcd1234') {
+        throw new RuntimeException('Audit sanitizer removed operational metadata.');
+    }
     echo "PASS privacy redaction seam\n";
     exit(0);
 } catch (Throwable $e) {

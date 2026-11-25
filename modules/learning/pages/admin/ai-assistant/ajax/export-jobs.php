@@ -87,14 +87,11 @@ fputcsv($out, [
     'Job ID',
     'Status',
     'Model',
-    'Trainee',
-    'Course owner',
     'Prompt tokens',
     'Completion tokens',
     'Estimated cost USD',
     'Created at',
     'Applied at',
-    'Safe error',
 ]);
 
 foreach ($rows as $row) {
@@ -103,14 +100,11 @@ foreach ($rows as $row) {
         aiCsvCell((int) ($row['id'] ?? 0)),
         aiCsvCell($statusLabels[$status] ?? $status),
         aiCsvCell((string) ($row['model'] ?? '')),
-        aiCsvCell((string) ($row['learner_name'] ?? '')),
-        aiCsvCell((string) ($row['owner_name'] ?? '')),
         aiCsvCell((int) ($row['prompt_tokens'] ?? 0)),
         aiCsvCell((int) ($row['completion_tokens'] ?? 0)),
         aiCsvCell(number_format((float) ($row['estimated_cost_usd'] ?? 0), 6, '.', '')),
         aiCsvCell((string) ($row['created_at'] ?? '')),
         aiCsvCell((string) ($row['applied_at'] ?? '')),
-        aiCsvCell((string) ($row['error_message'] ?? '')),
     ]);
 }
 

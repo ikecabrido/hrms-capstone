@@ -60,6 +60,7 @@ require_once dirname(__DIR__, 4) . '/classes/AIAdminSettings.php';
 require_once dirname(__DIR__, 4) . '/classes/AIApiKeyStore.php';
 require_once dirname(__DIR__, 4) . '/classes/AIModelCatalog.php';
 require_once dirname(__DIR__, 4) . '/classes/OpenRouterClient.php';
+require_once dirname(__DIR__, 4) . '/classes/AIAuthorization.php';
 
 try {
     $pdo = (new Database())->getConnection();
@@ -83,5 +84,7 @@ try {
 return [
     'pdo' => $pdo,
     'employeeId' => $employeeId,
+    'role' => $role,
+    'authorization' => new AIAuthorization($pdo),
     'audit' => new AIAudit($pdo),
 ];

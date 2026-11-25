@@ -33,14 +33,20 @@ class AICourseJobStore
     /**
      * @return array<string, mixed>|null
      */
-    public function get(int $jobId, bool $forUpdate = false): ?array
+    public function get(int $jobId, bool $forUpdate = false, ?int $createdBy = null): ?array
     {
-        $sql = 'SELECT * FROM ld_ai_course_job WHERE id = :id LIMIT 1';
+        $sql = 'SELECT * FROM ld_ai_course_job WHERE id = :id';
+        $params = [':id' => $jobId];
+        if ($createdBy !== null && $createdBy > 0) {
+            $sql .= ' AND created_by = :created_by';
+            $params[':created_by'] = $createdBy;
+        }
+        $sql .= ' LIMIT 1';
         if ($forUpdate) {
             $sql .= ' FOR UPDATE';
         }
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([':id' => $jobId]);
+        $stmt->execute($params);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return $row ?: null;
@@ -360,8 +366,14 @@ class AICourseJobStore
     /**
      * @return array<string, mixed>|null
      */
-    public function snapshot(int $jobId): ?array
+    public function snapshot(int $jobId, ?int $createdBy = null): ?array
     {
+        $params = [':id' => $jobId];
+        $ownerFilter = '';
+        if ($createdBy !== null && $createdBy > 0) {
+            $ownerFilter = ' AND j.created_by = :created_by';
+            $params[':created_by'] = $createdBy;
+        }
         $stmt = $this->pdo->prepare(
             "SELECT j.*,
                     CONCAT(l.first_name, ' ', l.last_name) AS learner_name,
@@ -371,10 +383,10 @@ class AICourseJobStore
                LEFT JOIN em_employees l ON l.employee_id = j.learner_id
                LEFT JOIN em_employees o ON o.employee_id = j.course_owner_id
                LEFT JOIN em_employees c ON c.employee_id = j.created_by
-              WHERE j.id = :id
+              WHERE j.id = :id{$ownerFilter}
               LIMIT 1"
         );
-        $stmt->execute([':id' => $jobId]);
+        $stmt->execute($params);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$row) {
             return null;
@@ -442,21 +454,25 @@ class AICourseJobStore
     /**
      * @return array<int, array<string, mixed>>
      */
-    public function listJobs(int $limit = 25): array
+    public function listJobs(int $limit = 25, ?int $createdBy = null): array
     {
         $limit = max(1, min(100, $limit));
-        $stmt = $this->pdo->query(
-            "SELECT j.id, j.status, j.model, j.estimated_cost_usd, j.prompt_tokens,
+        $sql = "SELECT j.id, j.status, j.model, j.estimated_cost_usd, j.prompt_tokens,
                     j.completion_tokens, j.total_steps, j.completed_steps,
                     j.created_at, j.updated_at, j.learner_id, j.course_owner_id,
                     CONCAT(l.first_name, ' ', l.last_name) AS learner_name,
                     CONCAT(o.first_name, ' ', o.last_name) AS owner_name
                FROM ld_ai_course_job j
                LEFT JOIN em_employees l ON l.employee_id = j.learner_id
-               LEFT JOIN em_employees o ON o.employee_id = j.course_owner_id
-              ORDER BY j.id DESC
-              LIMIT {$limit}"
-        );
+              LEFT JOIN em_employees o ON o.employee_id = j.course_owner_id";
+        $params = [];
+        if ($createdBy !== null && $createdBy > 0) {
+            $sql .= ' WHERE j.created_by = :created_by';
+            $params[':created_by'] = $createdBy;
+        }
+        $sql .= " ORDER BY j.id DESC LIMIT {$limit}";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
     }

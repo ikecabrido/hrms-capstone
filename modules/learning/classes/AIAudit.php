@@ -15,8 +15,39 @@ class AIAudit
         $this->pdo = $pdo;
     }
 
+    /**
+     * Remove secret-bearing and prompt/context fields before audit persistence.
+     *
+     * @param array<string, mixed> $metadata
+     * @return array<string, mixed>
+     */
+    public static function sanitizeMetadata(array $metadata): array
+    {
+        $forbiddenKeys = [
+            'api_key', 'ciphertext', 'nonce', 'master_key', 'provider_key',
+            'prompt', 'context', 'request', 'response', 'raw_exception',
+            'brief', 'brief_json', 'context_json', 'request_json', 'response_json',
+        ];
+        $sanitized = [];
+
+        foreach ($metadata as $key => $value) {
+            $normalized = strtolower(preg_replace('/[^a-z0-9_]+/', '_', (string) $key) ?? '');
+            if (in_array($normalized, $forbiddenKeys, true)) {
+                continue;
+            }
+            if (is_array($value)) {
+                $sanitized[$key] = self::sanitizeMetadata($value);
+            } elseif (is_scalar($value) || $value === null) {
+                $sanitized[$key] = $value;
+            }
+        }
+
+        return $sanitized;
+    }
+
     public function log(int $employeeId, string $action, ?string $entityType = null, ?string $entityId = null, array $metadata = []): void
     {
+        $metadata = self::sanitizeMetadata($metadata);
         $json = null;
         if ($metadata !== []) {
             $encoded = json_encode($metadata, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);

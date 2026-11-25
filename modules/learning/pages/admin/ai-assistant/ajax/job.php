@@ -50,8 +50,30 @@ try {
         aiEndpointJson(200, [
             'success' => true,
             'message' => 'Jobs loaded.',
-            'jobs' => $generator->listJobs(25),
+            'jobs' => $generator->listJobs(25, $ctx['employeeId']),
         ]);
+    }
+
+    if (in_array($action, ['apply', 'approve', 'advance', 'retry', 'cancel', 'get'], true)) {
+        if ($jobId <= 0) {
+            aiEndpointError(422, 'A valid job id is required.');
+        }
+        $ownedJob = $generator->getJob($jobId, $ctx['employeeId']);
+        if ($ownedJob === null) {
+            aiEndpointError(404, 'Job not found.');
+        }
+        $scope = $ctx['authorization']->authorizeJob(
+            $ctx['role'],
+            $ctx['employeeId'],
+            [
+                'created_by' => (int) ($ownedJob['creator']['id'] ?? 0),
+                'learner_id' => (int) ($ownedJob['learner']['id'] ?? 0),
+                'course_id' => (int) ($ownedJob['course_id'] ?? 0),
+            ]
+        );
+        if (!$scope['allowed']) {
+            aiEndpointError((int) $scope['status'], (string) $scope['message']);
+        }
     }
 
     if ($action === 'apply') {
@@ -94,7 +116,7 @@ try {
     }
 
     if ($action === 'get') {
-        $job = $generator->getJob($jobId);
+        $job = $generator->getJob($jobId, $ctx['employeeId']);
         if ($job === null) {
             aiEndpointError(404, 'Job not found.');
         }

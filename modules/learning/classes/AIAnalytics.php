@@ -120,12 +120,8 @@ class AIAnalytics
         $days = $this->normalizeDays($days);
         $stmt = $this->pdo->query(
             "SELECT j.id, j.status, j.model, j.prompt_tokens, j.completion_tokens,
-                    j.estimated_cost_usd, j.created_at, j.applied_at, j.error_message,
-                    CONCAT(l.first_name, ' ', l.last_name) AS learner_name,
-                    CONCAT(o.first_name, ' ', o.last_name) AS owner_name
+                    j.estimated_cost_usd, j.created_at, j.applied_at
                FROM ld_ai_course_job j
-               LEFT JOIN em_employees l ON l.employee_id = j.learner_id
-               LEFT JOIN em_employees o ON o.employee_id = j.course_owner_id
               WHERE j.created_at >= DATE_SUB(NOW(), INTERVAL " . $days . " DAY)
               ORDER BY j.id DESC
               LIMIT 5000"

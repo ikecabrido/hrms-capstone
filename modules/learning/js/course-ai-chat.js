@@ -95,7 +95,11 @@
             body: JSON.stringify({
                 question: question,
                 history: history.slice(-8),
-                course: currentCourseContext()
+                course: currentCourseContext(),
+                course_id: (function () {
+                    var params = new URLSearchParams(window.location.search);
+                    return parseInt(params.get('id') || '0', 10);
+                })()
             })
         })
         .then(function (response) {

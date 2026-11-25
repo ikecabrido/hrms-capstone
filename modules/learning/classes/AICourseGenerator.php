@@ -215,9 +215,9 @@ class AICourseGenerator
     /**
      * @return array<int, array<string, mixed>>
      */
-    public function listJobs(int $limit = 25): array
+    public function listJobs(int $limit = 25, ?int $createdBy = null): array
     {
-        return $this->store->listJobs($limit);
+        return $this->store->listJobs($limit, $createdBy);
     }
 
     /**
@@ -620,9 +620,9 @@ class AICourseGenerator
     /**
      * @return array<string, mixed>|null
      */
-    public function getJob(int $jobId): ?array
+    public function getJob(int $jobId, ?int $createdBy = null): ?array
     {
-        return $this->store->snapshot($jobId);
+        return $this->store->snapshot($jobId, $createdBy);
     }
 
     /**

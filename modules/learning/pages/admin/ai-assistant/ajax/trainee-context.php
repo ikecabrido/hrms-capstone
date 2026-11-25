@@ -18,6 +18,17 @@ if (!is_array($excludedEvidence)) {
 }
 
 try {
+    $scope = $ctx['authorization']->authorizeLearner(
+        $ctx['role'],
+        $ctx['employeeId'],
+        $employeeId
+    );
+    if (!$scope['allowed']) {
+        aiEndpointJson((int) $scope['status'], [
+            'success' => false,
+            'message' => (string) $scope['message'],
+        ]);
+    }
     $result = (new AICourseContext($ctx['pdo']))->build(
         $employeeId,
         array_slice($selectedSkillIds, 0, 50),

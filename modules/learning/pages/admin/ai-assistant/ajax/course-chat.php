@@ -27,40 +27,34 @@ if ($question === '' || mb_strlen($question) > 1200) {
     aiEndpointError(422, 'Enter a question of 1,200 characters or fewer.');
 }
 
-$courseInput = is_array($payload['course'] ?? null) ? $payload['course'] : [];
-$course = [];
-foreach (['title' => 160, 'category' => 100, 'difficulty' => 30, 'description' => 1200] as $key => $limit) {
-    $value = $courseInput[$key] ?? '';
-    if (!is_string($value)) {
-        aiEndpointError(422, 'Course context is not valid.');
-    }
-    $course[$key] = mb_substr(trim($value), 0, $limit);
+$courseId = (int) ($payload['course_id'] ?? 0);
+if ($courseId <= 0) {
+    aiEndpointError(422, 'A valid course id is required.');
 }
-$modulesInput = $courseInput['modules'] ?? [];
-if (!is_array($modulesInput) || count($modulesInput) > 8) {
-    aiEndpointError(422, 'Course module context is not valid.');
+$courseStmt = $ctx['pdo']->prepare(
+    'SELECT id, instructor_id, title, description, category, difficulty
+       FROM ld_course
+      WHERE id = :id
+      LIMIT 1'
+);
+$courseStmt->execute([':id' => $courseId]);
+$courseRow = $courseStmt->fetch(PDO::FETCH_ASSOC);
+if (!$courseRow) {
+    aiEndpointError(404, 'Course not found.');
 }
-$course['modules'] = [];
-foreach ($modulesInput as $module) {
-    if (!is_array($module) || !is_string($module['title'] ?? null)) {
-        aiEndpointError(422, 'Course module context is not valid.');
-    }
-    $lessons = $module['lessons'] ?? [];
-    if (!is_array($lessons) || count($lessons) > 12) {
-        aiEndpointError(422, 'Course lesson context is not valid.');
-    }
-    $moduleLessons = [];
-    foreach ($lessons as $lessonTitle) {
-        if (!is_string($lessonTitle)) {
-            aiEndpointError(422, 'Course lesson context is not valid.');
-        }
-        $moduleLessons[] = mb_substr(trim($lessonTitle), 0, 160);
-    }
-    $course['modules'][] = [
-        'title' => mb_substr(trim($module['title']), 0, 160),
-        'lessons' => $moduleLessons,
-    ];
+if ($ctx['role'] === 'instructor'
+    && (int) ($courseRow['instructor_id'] ?? 0) !== $ctx['employeeId']
+) {
+    aiEndpointError(403, 'This course is outside the instructor scope.');
 }
+$course = [
+    'course_id' => (int) $courseRow['id'],
+    'title' => mb_substr((string) ($courseRow['title'] ?? ''), 0, 160),
+    'category' => mb_substr((string) ($courseRow['category'] ?? ''), 0, 100),
+    'difficulty' => mb_substr((string) ($courseRow['difficulty'] ?? ''), 0, 30),
+    'description' => mb_substr((string) ($courseRow['description'] ?? ''), 0, 1200),
+    'modules' => [],
+];
 
 $historyInput = $payload['history'] ?? [];
 if (!is_array($historyInput) || count($historyInput) > 8) {
