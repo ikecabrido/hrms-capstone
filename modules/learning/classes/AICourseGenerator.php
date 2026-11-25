@@ -22,6 +22,7 @@ require_once __DIR__ . '/OpenRouterClient.php';
 class AICourseGenerator
 {
     private PDO $pdo;
+    private ?string $traceId = null;
     private AICourseJobStore $store;
     private OpenRouterClient $client;
     private AIAudit $audit;
@@ -115,6 +116,9 @@ class AICourseGenerator
         $context = is_array($contextResult['provider_context'] ?? null)
             ? $contextResult['provider_context']
             : $contextResult['context'];
+        $this->traceId = is_string($context['trace_id'] ?? null)
+            ? (string) $context['trace_id']
+            : bin2hex(random_bytes(16));
         $evidenceGate = (new AIEvidencePolicy())->evaluate([
             'employee_status' => 'Active',
             'skill_source' => $context['skills']['source'] ?? 'limited',
@@ -259,6 +263,12 @@ class AICourseGenerator
             if ($job === null) {
                 $this->pdo->rollBack();
                 return $this->error('Job not found.', 404);
+            }
+            $context = $this->store->decode($job['context_json']);
+            if (is_array($context) && is_string($context['trace_id'] ?? null)) {
+                $this->traceId = (string) $context['trace_id'];
+            } elseif ($this->traceId === null) {
+                $this->traceId = bin2hex(random_bytes(16));
             }
 
             $status = (string) $job['status'];
@@ -1419,6 +1429,16 @@ class AICourseGenerator
     private function audit(int $employeeId, string $action, int $jobId, array $metadata = []): void
     {
         try {
+            if ($this->traceId === null) {
+                $job = $this->store->snapshot($jobId);
+                $context = is_array($job['context'] ?? null) ? $job['context'] : null;
+                if (is_array($context) && is_string($context['trace_id'] ?? null)) {
+                    $this->traceId = (string) $context['trace_id'];
+                }
+            }
+            if ($this->traceId !== null) {
+                $metadata['trace_id'] = $this->traceId;
+            }
             $this->audit->log($employeeId, $action, 'ai_job', (string) $jobId, $metadata);
         } catch (Throwable $e) {
             // Audit failure must not roll back a completed generation step.

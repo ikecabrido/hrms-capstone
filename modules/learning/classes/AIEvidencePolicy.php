@@ -19,7 +19,11 @@ class AIEvidencePolicy
             }
             $freshness = (string) ($entry['freshness'] ?? 'unknown');
             $coverage = (string) ($entry['coverage'] ?? 'limited');
-            if ($freshness === 'stale' || $coverage === 'missing' || $freshness === 'missing') {
+            if ($freshness === 'stale'
+                || $coverage === 'missing'
+                || $coverage === 'limited'
+                || $freshness === 'missing'
+            ) {
                 $allowed = false;
                 $blocking[] = 'Critical evidence "' . (string) ($entry['key'] ?? 'unknown') . '" is stale or missing.';
             }

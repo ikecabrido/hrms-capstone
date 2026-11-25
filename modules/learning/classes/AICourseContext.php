@@ -447,6 +447,11 @@ class AICourseContext
 
         $providerContext = self::minimizeContext($context);
         $providerContext['evidence'] = $evidence;
+        try {
+            $providerContext['trace_id'] = bin2hex(random_bytes(16));
+        } catch (Throwable $e) {
+            $providerContext['trace_id'] = sha1($employeeId . '|' . microtime(true));
+        }
 
         return [
             'success' => true,
@@ -530,7 +535,7 @@ class AICourseContext
                JOIN ld_course c ON c.id = e.course_id
               WHERE e.learner_id = :learner_id
                 AND e.status <> 'withdrawn'
-                AND c.status <> 'archived'
+                AND c.status = 'active'
               ORDER BY CASE WHEN e.status = 'completed' THEN 1 ELSE 0 END,
                        e.completed_at DESC, e.id DESC"
         );
