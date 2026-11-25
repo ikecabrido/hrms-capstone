@@ -13,6 +13,7 @@
 
 require_once __DIR__ . '/progress.php';
 require_once __DIR__ . '/ProfileLink.php';
+require_once __DIR__ . '/AIEvidencePolicy.php';
 
 class AICourseContext
 {
@@ -29,6 +30,43 @@ class AICourseContext
             : ($this->tableExists('employee_skills') ? 'employee_skills' : '');
         $this->programAssessmentsAvailable = $this->tableExists('ld_program_assessment');
         $this->snapshotAvailable = $this->tableExists('ld_skill_snapshot');
+    }
+
+    /**
+     * Return the stable-ID-centered shape used for model/provider context.
+     *
+     * @param array<string, mixed> $displayContext
+     * @return array<string, mixed>
+     */
+    public static function minimizeContext(array $displayContext): array
+    {
+        $trainee = is_array($displayContext['trainee'] ?? null)
+            ? $displayContext['trainee']
+            : [];
+        $skills = is_array($displayContext['skills'] ?? null)
+            ? $displayContext['skills']
+            : [];
+
+        return [
+            'employee_id' => isset($trainee['employee_id']) ? (int) $trainee['employee_id'] : null,
+            'skills' => [
+                'source' => (string) ($skills['source'] ?? 'limited'),
+                'acquired' => array_values(array_filter($skills['acquired'] ?? [], 'is_string')),
+                'gaps' => array_values(array_filter($skills['gaps'] ?? [], 'is_string')),
+                'selected' => array_values(array_filter($skills['selected'] ?? [], 'is_string')),
+                'catalog' => is_array($skills['catalog'] ?? null) ? $skills['catalog'] : [],
+            ],
+            'completed_courses' => is_array($displayContext['completed_courses'] ?? null)
+                ? array_slice($displayContext['completed_courses'], 0, 100)
+                : [],
+            'current_courses' => is_array($displayContext['current_courses'] ?? null)
+                ? array_slice($displayContext['current_courses'], 0, 100)
+                : [],
+            'warnings' => is_array($displayContext['warnings'] ?? null)
+                ? array_values($displayContext['warnings'])
+                : [],
+            'limited_evidence' => (bool) ($displayContext['limited_evidence'] ?? false),
+        ];
     }
 
     /**
@@ -225,6 +263,15 @@ class AICourseContext
             $gapSkills,
             $warnings
         );
+        foreach ($warnings as $warning) {
+            if (str_starts_with((string) $warning, 'INVALID_SELECTED_SKILL_IDS:')) {
+                return [
+                    'success' => false,
+                    'message' => 'One or more selected skills are unknown or inactive.',
+                    'invalid_references' => ['selected_skill_ids'],
+                ];
+            }
+        }
 
         $completedMap = [];
         $currentMap = [];
@@ -304,6 +351,7 @@ class AICourseContext
 
         $context = [
             'trainee' => [
+                'employee_id' => (int) $employee['id'],
                 'name' => $employee['name'],
                 'department' => $employee['department'],
                 'position' => $employee['position'],
@@ -334,43 +382,77 @@ class AICourseContext
                 'label' => 'Employee profile skills',
                 'count' => count($externalSkills),
                 'included' => $included('external_skills'),
+                'source' => 'live',
+                'as_of' => date('Y-m-d'),
+                'freshness' => 'current',
+                'coverage' => $externalSkills === [] ? 'missing' : 'complete',
+                'critical' => false,
             ],
             [
                 'key' => 'completed_courses',
                 'label' => 'Completed courses',
                 'count' => count($completedCourses),
                 'included' => $included('completed_courses'),
+                'source' => 'live',
+                'as_of' => date('Y-m-d'),
+                'freshness' => 'current',
+                'coverage' => $completedCourses === [] ? 'limited' : 'complete',
+                'critical' => false,
             ],
             [
                 'key' => 'current_courses',
                 'label' => 'Current enrollments',
                 'count' => count($currentCourses),
                 'included' => $included('current_courses'),
+                'source' => 'live',
+                'as_of' => date('Y-m-d'),
+                'freshness' => 'current',
+                'coverage' => $currentCourses === [] ? 'limited' : 'complete',
+                'critical' => false,
             ],
             [
                 'key' => 'quiz_performance',
                 'label' => 'Quiz and evaluation performance',
                 'count' => (int) ($quizPerformance['summary']['attempts'] ?? 0),
                 'included' => $included('quiz_performance'),
+                'source' => 'live',
+                'as_of' => date('Y-m-d'),
+                'freshness' => 'current',
+                'coverage' => $quizPerformance !== null ? 'complete' : 'missing',
+                'critical' => false,
             ],
             [
                 'key' => 'program_assessments',
                 'label' => 'Program assessments',
                 'count' => (int) ($programAssessments['summary']['count'] ?? 0),
                 'included' => $included('program_assessments'),
+                'source' => 'live',
+                'as_of' => date('Y-m-d'),
+                'freshness' => 'current',
+                'coverage' => $programAssessments['available'] ? 'complete' : 'missing',
+                'critical' => false,
             ],
             [
                 'key' => 'snapshot',
                 'label' => 'Skill snapshot fallback',
                 'count' => $snapshotUsed ? 1 : 0,
                 'included' => $included('snapshot'),
+                'source' => $snapshotUsed ? 'snapshot' : 'none',
+                'as_of' => $snapshotUsed ? (string) $snapshot['snapshot_date'] : null,
+                'freshness' => $snapshotUsed ? ($snapshot['stale'] ? 'stale' : 'current') : 'missing',
+                'coverage' => $snapshotUsed ? 'limited' : 'missing',
+                'critical' => $source === 'snapshot',
             ],
         ];
+
+        $providerContext = self::minimizeContext($context);
+        $providerContext['evidence'] = $evidence;
 
         return [
             'success' => true,
             'message' => 'Context preview ready.',
             'context' => $context,
+            'provider_context' => $providerContext,
             'meta' => [
                 'trainee' => [
                     'id' => (int) $employee['id'],
@@ -862,7 +944,7 @@ class AICourseContext
         }
 
         if ($invalid !== []) {
-            $warnings[] = 'Selected skill ids that are not active were ignored: ' . implode(', ', $invalid) . '.';
+            $warnings[] = 'INVALID_SELECTED_SKILL_IDS: ' . implode(', ', $invalid) . '.';
         }
 
         return $this->uniqueSkills($selected);

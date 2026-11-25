@@ -112,7 +112,9 @@ class AICourseGenerator
         if (!$contextResult['success']) {
             return $this->error((string) ($contextResult['message'] ?? 'The trainee context is unavailable.'), 422);
         }
-        $context = $contextResult['context'];
+        $context = is_array($contextResult['provider_context'] ?? null)
+            ? $contextResult['provider_context']
+            : $contextResult['context'];
 
         $model = null;
         if ($brief['model'] !== '') {
