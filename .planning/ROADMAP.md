@@ -15,6 +15,12 @@ This roadmap extends the existing Learning AI foundation without moving to a fra
 3. Object-level authorization blocks cross-admin and cross-learner access.
 4. Deterministic reference validation rejects unknown skills, courses, and employees.
 5. Initial test harness and tracing baseline are executable.
+**Plans:** 3 plans
+
+Plans:
+- [ ] 01-01-PLAN.md — Build balanced Phase 1 test runner, fixtures, PDO, and HTTP smoke setup
+- [ ] 01-02-PLAN.md — Implement traced active-evidence and deterministic reference grounding
+- [ ] 01-03-PLAN.md — Enforce AI object scope, CSRF, privacy-safe audit, and export controls
 
 ### Phase 2: Skills-Gap and Learning Recommendations
 **Goal:** Deliver explainable, grounded recommendations and learning-plan drafts.
