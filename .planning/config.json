@@ -1,0 +1,16 @@
+{
+  "mode": "yolo",
+  "granularity": "standard",
+  "workflow": {
+    "research": true,
+    "plan_check": true,
+    "verifier": true,
+    "auto_advance": false,
+    "compact_content": false,
+    "text_mode": false,
+    "ai_integration_phase": true
+  },
+  "git": {
+    "branching": "none"
+  }
+}
