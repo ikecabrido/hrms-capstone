@@ -17,6 +17,7 @@ use App\Controllers\ProfileController;
 use App\Controllers\TrainingController;
 use App\Controllers\ComplaintController;
 use App\Controllers\GrievanceController;
+use App\Controllers\DocumentsController;
 use App\Controllers\AttendanceController;
 use App\Controllers\JobPostingController;
 use App\Controllers\ResignationController;
@@ -185,6 +186,13 @@ $routes = [
     // Job Posting
     'admin-job-posting' => [JobPostingController::class, 'adminIndex'],
     'job-posting-store' => [JobPostingController::class, 'create'],
+    
+    // Document
+    'employee-document' => [DocumentsController::class, 'index'],
+    'document-analyze' => [DocumentsController::class, 'analyze'],
+    'employee-documents-store' => [DocumentsController::class, 'store'],
+    'employee-document-view' => [DocumentsController::class, 'view'],
+    'employee-document-download' => [DocumentsController::class, 'download'],
 ];
 
 /*

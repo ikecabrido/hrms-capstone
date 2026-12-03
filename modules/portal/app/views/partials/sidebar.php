@@ -71,37 +71,46 @@
                 </a>
             </li>
 
-            <li>
-                <a href="index.php?url=leave-request" class="menu-link" style="
-                        display:flex;
-                        align-items:center;
-                        gap:10px;
-                    ">
-                    <i class="fa-regular fa-calendar"></i>
-                    <span>Leave</span>
-                </a>
-            </li>
+            <li class="nav-item">
+                <a href="javascript:void(0)" class="menu-link" onclick="toggleRequests(event)" aria-expanded="false"
+                    id="requestsToggle" style="display:flex; align-items:center; gap:10px;">
 
-            <li>
-                <a href="index.php?url=payroll" class="menu-link" style="
-                        display:flex;
-                        align-items:center;
-                        gap:10px;
-                    ">
-                    <i class="fa-solid fa-money-bill"></i>
-                    <span>Payroll</span>
+                    <i class="fa-solid fa-folder-open"></i>
+                    <span>Requests</span>
+                    <i class="fa-solid fa-chevron-down ms-auto" id="requestsArrow"></i>
                 </a>
-            </li>
 
-            <li>
-                <a href="index.php?url=benefits-and-government-contribution" class="menu-link" style="
-                        display:flex;
-                        align-items:center;
-                        gap:10px;
-                    ">
-                    <i class="fa-solid fa-hand-holding-heart"></i>
-                    <span>Benefits & Contributions</span>
-                </a>
+                <ul class="list-unstyled ms-3" id="requestsSubmenu" style="display:none;">
+
+                    <li>
+                        <a href="index.php?url=leave-request" class="menu-link">
+                            <i class="fa-regular fa-calendar"></i>
+                            <span>Leave</span>
+                        </a>
+                    </li>
+
+                    <li>
+                        <a href="index.php?url=payroll" class="menu-link">
+                            <i class="fa-solid fa-money-bill"></i>
+                            <span>Payroll</span>
+                        </a>
+                    </li>
+
+                    <li>
+                        <a href="index.php?url=benefits-and-government-contribution" class="menu-link">
+                            <i class="fa-solid fa-hand-holding-heart"></i>
+                            <span>Benefits & Contributions</span>
+                        </a>
+                    </li>
+
+                    <li>
+                        <a href="index.php?url=employee-document" class="menu-link">
+                            <i class="fa-regular fa-file-lines"></i>
+                            <span>Documents</span>
+                        </a>
+                    </li>
+
+                </ul>
             </li>
 
             <div class="separator"></div>
@@ -232,5 +241,22 @@
 
             sidebar.dataset.collapsed = 'true';
         }
+    }
+
+    function toggleRequests(event) {
+        event.preventDefault();
+
+        const submenu = document.getElementById('requestsSubmenu');
+        const toggle = document.getElementById('requestsToggle');
+        const arrow = document.getElementById('requestsArrow');
+
+        const isHidden = submenu.style.display === 'none';
+
+        submenu.style.display = isHidden ? 'block' : 'none';
+
+        toggle.setAttribute('aria-expanded', isHidden);
+
+        arrow.classList.toggle('fa-chevron-down', !isHidden);
+        arrow.classList.toggle('fa-chevron-up', isHidden);
     }
 </script>
