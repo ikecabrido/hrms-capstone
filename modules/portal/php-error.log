@@ -609,3 +609,33 @@ Stack trace:
 [03-Dec-2026 09:35:26 Europe/Berlin] EMPLOYEE DOCUMENT DOWNLOAD ERROR: Invalid document storage path.
 [03-Dec-2026 09:36:10 Europe/Berlin] PHP Warning:  Undefined variable $employees in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
 [03-Dec-2026 09:36:10 Europe/Berlin] PHP Warning:  foreach() argument must be of type array|object, null given in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:01:17 Europe/Berlin] PHP Warning:  Undefined array key "is_admin" in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\errors\error-404.php on line 113
+[06-Dec-2026 05:01:17 Europe/Berlin] PHP Warning:  Undefined array key "is_admin" in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\errors\error-404.php on line 113
+[06-Dec-2026 05:01:20 Europe/Berlin] PHP Warning:  Undefined array key "is_admin" in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\errors\error-404.php on line 113
+[06-Dec-2026 05:01:24 Europe/Berlin] PHP Warning:  Undefined variable $employees in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:01:24 Europe/Berlin] PHP Warning:  foreach() argument must be of type array|object, null given in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:01:34 Europe/Berlin] PHP Warning:  Undefined variable $employees in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:01:34 Europe/Berlin] PHP Warning:  foreach() argument must be of type array|object, null given in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:01:58 Europe/Berlin] PHP Warning:  Undefined variable $employees in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:01:58 Europe/Berlin] PHP Warning:  foreach() argument must be of type array|object, null given in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:02:17 Europe/Berlin] PHP Warning:  Undefined variable $employees in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:02:17 Europe/Berlin] PHP Warning:  foreach() argument must be of type array|object, null given in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:02:48 Europe/Berlin] PHP Warning:  Undefined variable $employees in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:02:48 Europe/Berlin] PHP Warning:  foreach() argument must be of type array|object, null given in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:03:31 Europe/Berlin] PHP Warning:  Undefined variable $employees in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:03:31 Europe/Berlin] PHP Warning:  foreach() argument must be of type array|object, null given in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:03:48 Europe/Berlin] PHP Warning:  Undefined variable $employees in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:03:48 Europe/Berlin] PHP Warning:  foreach() argument must be of type array|object, null given in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:08:19 Europe/Berlin] PHP Warning:  Undefined variable $employees in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:08:19 Europe/Berlin] PHP Warning:  foreach() argument must be of type array|object, null given in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:48:53 Europe/Berlin] EMPLOYEE DOCUMENT INDEX ERROR: User session not found.
+[06-Dec-2026 05:48:54 Europe/Berlin] PHP Warning:  Undefined array key "is_admin" in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\errors\error-404.php on line 113
+[06-Dec-2026 05:52:20 Europe/Berlin] PHP Warning:  Undefined array key "is_admin" in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\errors\error-404.php on line 113
+[06-Dec-2026 05:52:20 Europe/Berlin] PHP Warning:  Undefined array key "is_admin" in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\errors\error-404.php on line 113
+[06-Dec-2026 05:52:23 Europe/Berlin] PHP Warning:  Undefined array key "is_admin" in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\errors\error-404.php on line 113
+[06-Dec-2026 05:52:30 Europe/Berlin] PHP Warning:  Undefined variable $employees in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:52:30 Europe/Berlin] PHP Warning:  foreach() argument must be of type array|object, null given in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:52:33 Europe/Berlin] PHP Warning:  Undefined variable $employees in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:52:33 Europe/Berlin] PHP Warning:  foreach() argument must be of type array|object, null given in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:53:07 Europe/Berlin] PHP Warning:  Undefined variable $employees in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86
+[06-Dec-2026 05:53:07 Europe/Berlin] PHP Warning:  foreach() argument must be of type array|object, null given in D:\xampp\htdocs\hrms-capstone\modules\portal\app\views\employee-portal\complaint\submit-complaint.php on line 86

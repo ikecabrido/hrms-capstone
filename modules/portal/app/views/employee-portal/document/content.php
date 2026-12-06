@@ -299,7 +299,6 @@
 
                                             <td class="text-center pe-4">
                                                 <div class="d-flex justify-content-center align-items-center gap-2">
-
                                                     <!-- VIEW BUTTON -->
                                                     <button type="button" class="btn btn-sm btn-outline-primary"
                                                         title="View Document" data-bs-toggle="modal"
@@ -453,43 +452,40 @@
                                         </div>
 
                                     </div>
+                                    <td class="text-center pe-4">
+                                        <div class="d-flex justify-content-center align-items-center gap-2">
 
-                                            <td class="text-center pe-4">
-                                                <div class="d-flex justify-content-center align-items-center gap-2">
+                                            <!-- VIEW BUTTON -->
 
-                                                    <!-- VIEW BUTTON -->
-                                                    <button type="button" class="btn btn-sm btn-outline-primary"
-                                                        title="View Document" data-bs-toggle="modal"
-                                                        data-bs-target="#viewDocumentModal" data-document-url="<?= htmlspecialchars(
-                                                            asset(
-                                                                'assets/uploads/employee_documents/' .
-                                                                rawurlencode(basename(str_replace('\\', '/', $document['file_path'])))
-                                                            ),
-                                                            ENT_QUOTES,
-                                                            'UTF-8'
-                                                        ); ?>" data-document-name="<?= htmlspecialchars(
-                                                             $document['original_filename'] ?? 'Untitled Document',
-                                                             ENT_QUOTES,
-                                                             'UTF-8'
-                                                         ); ?>">
-                                                        <i class="fas fa-eye"></i>
-                                                        <span class="d-none d-lg-inline ms-1">View</span>
-                                                    </button>
-<!-- DOWNLOAD BUTTON -->
-<a href="<?= htmlspecialchars(
-    appUrl('index.php?url=employee-document-download&id=' . (int) $document['id']),
-    ENT_QUOTES,
-    'UTF-8'
-); ?>"
-    class="btn btn-sm btn-outline-success"
-    title="Download Document">
+                                            <button type="button" class="btn btn-sm btn-outline-primary" title="View Document"
+                                                data-bs-toggle="modal" data-bs-target="#viewDocumentModal" data-document-url="<?= htmlspecialchars(
+                                                    asset(
+                                                        'assets/uploads/employee_documents/' .
+                                                        rawurlencode(basename(str_replace('\\', '/', $document['file_path'])))
+                                                    ),
+                                                    ENT_QUOTES,
+                                                    'UTF-8'
+                                                ); ?>" data-document-name="<?= htmlspecialchars(
+                                                     $document['original_filename'] ?? 'Untitled Document',
+                                                     ENT_QUOTES,
+                                                     'UTF-8'
+                                                 ); ?>">
+                                                <i class="fas fa-eye"></i>
+                                                <span class="d-none d-lg-inline ms-1">View</span>
+                                            </button>
+                                            <!-- DOWNLOAD BUTTON -->
+                                            <a href="<?= htmlspecialchars(
+                                                appUrl('index.php?url=employee-document-download&id=' . (int) $document['id']),
+                                                ENT_QUOTES,
+                                                'UTF-8'
+                                            ); ?>" class="btn btn-sm btn-outline-success" title="Download Document">
 
-    <i class="fas fa-download"></i>
-    <span class="d-none d-lg-inline ms-1">Download</span>
-</a>
+                                                <i class="fas fa-download"></i>
+                                                <span class="d-none d-lg-inline ms-1">Download</span>
+                                            </a>
 
-                                                </div>
-                                            </td>
+                                        </div>
+                                    </td>
 
                                 </div>
 
@@ -551,38 +547,126 @@
 <?php require __DIR__ . '/create.php'; ?>
 <script src="<?= asset('js/function/document-recognition.js') ?>"></script>
 <script>
+
     document.addEventListener('DOMContentLoaded', function () {
+
+        // ==========================================
+        // DOCUMENT PREVIEW MODAL
+        // ==========================================
 
         const viewModal = document.getElementById('viewDocumentModal');
         const previewFrame = document.getElementById('documentPreviewFrame');
         const fileName = document.getElementById('viewDocumentFileName');
 
-        if (!viewModal || !previewFrame) {
+        if (viewModal && previewFrame) {
+
+            viewModal.addEventListener('show.bs.modal', function (event) {
+
+                const button = event.relatedTarget;
+
+                if (!button) {
+                    console.error('Document preview trigger not found.');
+                    return;
+                }
+
+                const documentUrl = button.dataset.documentUrl;
+                const documentName = button.dataset.documentName;
+
+                if (!documentUrl) {
+                    console.error('Document URL is missing.');
+                    previewFrame.src = 'about:blank';
+
+                    if (fileName) {
+                        fileName.textContent = 'Unable to load document.';
+                    }
+
+                    return;
+                }
+
+                try {
+                    // Resolve relative URL using the current website origin.
+                    const resolvedUrl = new URL(
+                        documentUrl,
+                        window.location.origin
+                    );
+
+                    console.log('Document preview URL:', resolvedUrl.href);
+
+                    // Update iframe.
+                    previewFrame.src = resolvedUrl.href;
+
+                    // Update filename.
+                    if (fileName) {
+                        fileName.textContent =
+                            documentName || 'Document Preview';
+                    }
+
+                } catch (error) {
+                    console.error('Invalid document URL:', error);
+
+                    previewFrame.src = 'about:blank';
+
+                    if (fileName) {
+                        fileName.textContent = 'Invalid document URL.';
+                    }
+                }
+            });
+
+            // Reset iframe after closing modal.
+            viewModal.addEventListener('hidden.bs.modal', function () {
+                previewFrame.src = 'about:blank';
+
+                if (fileName) {
+                    fileName.textContent = 'Loading document...';
+                }
+            });
+
+        } else {
             console.error('Document preview modal elements not found.');
-            return;
         }
 
-        viewModal.addEventListener('show.bs.modal', function (event) {
 
-            const button = event.relatedTarget;
+        // ==========================================
+        // DOCUMENT SEARCH
+        // ==========================================
 
-            if (!button) return;
+        const searchInput = document.getElementById('documentSearch');
+        const table = document.getElementById('employeeDocumentsTable');
+        const noResults = document.getElementById('noSearchResults');
 
-            const documentUrl = button.getAttribute('data-document-url');
-            const documentName = button.getAttribute('data-document-name');
+        if (searchInput && table) {
 
-            console.log('Document URL:', documentUrl);
+            searchInput.addEventListener('input', function () {
 
-            previewFrame.src = documentUrl;
+                const searchValue = this.value.toLowerCase().trim();
 
-            if (fileName) {
-                fileName.textContent = documentName || 'Document Preview';
-            }
-        });
+                const rows = table.querySelectorAll(
+                    'tbody tr.document-row'
+                );
 
-        viewModal.addEventListener('hidden.bs.modal', function () {
-            previewFrame.src = 'about:blank';
-        });
+                let visibleCount = 0;
+
+                rows.forEach(function (row) {
+
+                    const rowText = row.textContent.toLowerCase();
+                    const matches = rowText.includes(searchValue);
+
+                    row.style.display = matches ? '' : 'none';
+
+                    if (matches) {
+                        visibleCount++;
+                    }
+
+                });
+
+                if (noResults) {
+                    noResults.style.display =
+                        visibleCount === 0 && rows.length > 0 ? '' : 'none';
+                }
+
+            });
+
+        }
 
     });
 
