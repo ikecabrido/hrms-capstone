@@ -456,16 +456,21 @@
                                         </div>
 
                                     </div>
-                                    <td class="text-center pe-4">
-                                        <div class="d-flex justify-content-center align-items-center gap-2">
+
+                                    <td class="text-center pe-3">
+                                        <div class="document-actions">
 
                                             <!-- VIEW BUTTON -->
-
-                                            <button type="button" class="btn btn-sm btn-outline-primary" title="View Document"
-                                                data-bs-toggle="modal" data-bs-target="#viewDocumentModal" data-document-url="<?= htmlspecialchars(
+                                            <button type="button" class="btn btn-sm btn-outline-primary document-action-btn"
+                                                title="View Document" aria-label="View Document" data-bs-toggle="modal"
+                                                data-bs-target="#viewDocumentModal" data-document-url="<?= htmlspecialchars(
                                                     asset(
                                                         'assets/uploads/employee_documents/' .
-                                                        rawurlencode(basename(str_replace('\\', '/', $document['file_path'])))
+                                                        rawurlencode(
+                                                            basename(
+                                                                str_replace('\\', '/', $document['file_path'] ?? '')
+                                                            )
+                                                        )
                                                     ),
                                                     ENT_QUOTES,
                                                     'UTF-8'
@@ -475,21 +480,26 @@
                                                      'UTF-8'
                                                  ); ?>">
                                                 <i class="fas fa-eye"></i>
-                                                <span class="d-none d-lg-inline ms-1">View</span>
+                                                <span class="d-none d-md-inline">View</span>
                                             </button>
+
                                             <!-- DOWNLOAD BUTTON -->
                                             <a href="<?= htmlspecialchars(
-                                                appUrl('index.php?url=employee-document-download&id=' . (int) $document['id']),
+                                                appUrl(
+                                                    'index.php?url=employee-document-download&id=' .
+                                                    (int) $document['id']
+                                                ),
                                                 ENT_QUOTES,
                                                 'UTF-8'
-                                            ); ?>" class="btn btn-sm btn-outline-success" title="Download Document">
-
+                                            ); ?>" class="btn btn-sm btn-outline-success document-action-btn"
+                                                title="Download Document" aria-label="Download Document">
                                                 <i class="fas fa-download"></i>
-                                                <span class="d-none d-lg-inline ms-1">Download</span>
+                                                <span class="d-none d-md-inline">Download</span>
                                             </a>
 
                                         </div>
                                     </td>
+
 
                                 </div>
 
@@ -600,5 +610,53 @@
 
     .modal-backdrop {
         z-index: 1050 !important;
+    }
+
+    /* DOCUMENT ACTION BUTTONS */
+    .document-actions {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 8px;
+        white-space: nowrap;
+    }
+
+    .document-action-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 34px;
+        padding: 5px 10px;
+        border-radius: 6px;
+    }
+
+    /* MOBILE */
+    @media (max-width: 767.98px) {
+        .document-actions {
+            gap: 6px;
+        }
+
+        .document-action-btn {
+            width: 36px;
+            height: 36px;
+            min-height: 36px;
+            padding: 0;
+            font-size: 14px;
+        }
+    }
+
+    /* EXTRA SMALL MOBILE */
+    @media (max-width: 375px) {
+        .document-actions {
+            gap: 4px;
+        }
+
+        .document-action-btn {
+            width: 32px;
+            height: 32px;
+            min-height: 32px;
+            font-size: 12px;
+        }
     }
 </style>
