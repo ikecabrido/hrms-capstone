@@ -279,13 +279,17 @@ class DocumentsController
                 throw new Exception('Document name is required.');
             }
 
-            // 8. Create upload directory
-            $uploadDirectory = dirname(__DIR__, 2)
-                . '/public/uploads/employee_documents/';
+
+            // 8. Create the correct upload directory
+            $portalRoot = dirname(__DIR__, 2);
+
+            $uploadDirectory = $portalRoot
+                . '/public/assets/uploads/employee_documents/';
 
             if (
                 !is_dir($uploadDirectory) &&
-                !mkdir($uploadDirectory, 0755, true)
+                !mkdir($uploadDirectory, 0755, true) &&
+                !is_dir($uploadDirectory)
             ) {
                 throw new Exception('Unable to create document upload directory.');
             }
@@ -315,6 +319,7 @@ class DocumentsController
                 'classification_method' => 'manual',
                 'classification_status' => 'identified'
             ];
+
 
             // 11. Save document information
             $success = $this->documentsModel->store($data);
@@ -346,114 +351,190 @@ class DocumentsController
         exit;
     }
 
-public function download(): void
-{
-    try {
 
-        // 1. Validate logged-in user
-        if (empty($_SESSION['user_id'])) {
-            throw new \RuntimeException('Unauthorized access.');
+    public function download(): void
+    {
+        try {
+            // 1. Validate logged-in user
+            if (empty($_SESSION['user_id'])) {
+                http_response_code(401);
+                throw new \RuntimeException('Unauthorized access.');
+            }
+
+            $userId = (int) $_SESSION['user_id'];
+
+            // 2. Validate document ID
+            $documentId = filter_var(
+                $_GET['id'] ?? null,
+                FILTER_VALIDATE_INT
+            );
+
+            if (!$documentId || $documentId <= 0) {
+                http_response_code(400);
+                throw new \RuntimeException('Invalid document ID.');
+            }
+
+            // 3. Retrieve document belonging to logged-in user
+            $document = $this->documentsModel->getByIdAndUserId(
+                $documentId,
+                $userId
+            );
+
+            if (!$document) {
+                http_response_code(404);
+                throw new \RuntimeException('Document not found or access denied.');
+            }
+
+            // 4. Resolve portal root
+            $portalRoot = dirname(__DIR__, 2);
+
+            // 5. Resolve upload directory
+            $uploadDirectory = realpath(
+                $portalRoot .
+                DIRECTORY_SEPARATOR . 'public' .
+                DIRECTORY_SEPARATOR . 'assets' .
+                DIRECTORY_SEPARATOR . 'uploads' .
+                DIRECTORY_SEPARATOR . 'employee_documents'
+            );
+
+            if ($uploadDirectory === false || !is_dir($uploadDirectory)) {
+                http_response_code(500);
+                throw new \RuntimeException('Document upload directory not found.');
+            }
+
+            // 6. Normalize stored database path
+            $storedPath = str_replace(
+                '\\',
+                '/',
+                $document['file_path'] ?? ''
+            );
+
+            $storedFilename = basename($storedPath);
+
+            if (
+                $storedFilename === '' ||
+                $storedFilename === '.' ||
+                $storedFilename === '..'
+            ) {
+                http_response_code(400);
+                throw new \RuntimeException('Invalid document storage filename.');
+            }
+
+            // 7. Resolve physical document
+            $resolvedFile = realpath(
+                $uploadDirectory . DIRECTORY_SEPARATOR . $storedFilename
+            );
+
+            // Normalize paths for Windows and Linux comparisons
+            $normalizedDirectory = rtrim(
+                str_replace('\\', '/', $uploadDirectory),
+                '/'
+            ) . '/';
+
+            $normalizedFile = $resolvedFile !== false
+                ? str_replace('\\', '/', $resolvedFile)
+                : '';
+
+            if (
+                $resolvedFile === false ||
+                !is_file($resolvedFile) ||
+                !is_readable($resolvedFile) ||
+                strncasecmp(
+                    $normalizedFile,
+                    $normalizedDirectory,
+                    strlen($normalizedDirectory)
+                ) !== 0
+            ) {
+                http_response_code(404);
+                throw new \RuntimeException('Document file is unavailable.');
+            }
+
+            // 8. Prepare safe download filename
+            $filename = basename(
+                $document['original_filename'] ?? $storedFilename
+            );
+
+            if ($filename === '' || $filename === '.' || $filename === '..') {
+                $filename = $storedFilename;
+            }
+
+            // 9. Detect actual MIME type
+            $finfo = new \finfo(FILEINFO_MIME_TYPE);
+            $mimeType = $finfo->file($resolvedFile);
+
+            if (!$mimeType) {
+                $mimeType = 'application/octet-stream';
+            }
+
+            // 10. Get file size
+            $fileSize = filesize($resolvedFile);
+
+            if ($fileSize === false) {
+                http_response_code(500);
+                throw new \RuntimeException('Unable to determine document file size.');
+            }
+
+            // 11. Clear output buffers
+            while (ob_get_level() > 0) {
+                ob_end_clean();
+            }
+
+            // Prevent accidental output
+            if (headers_sent($sourceFile, $sourceLine)) {
+                error_log(
+                    "DOCUMENT DOWNLOAD: Headers already sent at {$sourceFile}:{$sourceLine}"
+                );
+                exit;
+            }
+
+            // 12. Send download headers
+            header('Content-Description: File Transfer');
+            header('Content-Type: ' . $mimeType);
+            header(
+                'Content-Disposition: attachment; filename="' .
+                addcslashes($filename, "\"\\") .
+                '"; filename*=UTF-8\'\'' . rawurlencode($filename)
+            );
+            header('Content-Length: ' . $fileSize);
+            header('X-Content-Type-Options: nosniff');
+            header('Cache-Control: private, no-store, no-cache, must-revalidate');
+            header('Pragma: public');
+            header('Expires: 0');
+
+            // 13. Output file
+            $result = readfile($resolvedFile);
+
+            if ($result === false) {
+                error_log('DOCUMENT DOWNLOAD: readfile() failed.');
+            }
+
+            exit;
+
+        } catch (\Throwable $e) {
+
+            error_log(
+                'DOCUMENT DOWNLOAD ERROR: ' . $e->getMessage()
+            );
+
+            if (!headers_sent()) {
+                $statusCode = http_response_code();
+
+                if ($statusCode < 400) {
+                    http_response_code(500);
+                }
+
+                header('Content-Type: text/plain; charset=UTF-8');
+
+                echo 'Unable to download document: ' .
+                    htmlspecialchars(
+                        $e->getMessage(),
+                        ENT_QUOTES,
+                        'UTF-8'
+                    );
+            }
+
+            exit;
         }
-
-        $userId = (int) $_SESSION['user_id'];
-
-        // 2. Validate document ID
-        $documentId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
-
-        if (!$documentId || $documentId <= 0) {
-            throw new \RuntimeException('Invalid document ID.');
-        }
-
-        // 3. Retrieve employee's own document
-        $document = $this->documentsModel->getByIdAndUserId(
-            (int) $documentId,
-            $userId
-        );
-
-        if (!$document) {
-            http_response_code(404);
-            throw new \RuntimeException('Document not found.');
-        }
-
-        // 4. Get portal root directory
-        $portalRoot = dirname(__DIR__, 2);
-
-        // 5. Resolve the actual upload directory
-        $uploadDirectory = realpath(
-            $portalRoot . '/public/assets/uploads/employee_documents'
-        );
-
-        if ($uploadDirectory === false) {
-            throw new \RuntimeException('Upload directory not found.');
-        }
-
-        // 6. Get stored filename
-        $storedFilename = basename($document['file_path']);
-
-        if ($storedFilename === '' || $storedFilename === '.' || $storedFilename === '..') {
-            throw new \RuntimeException('Invalid document filename.');
-        }
-
-        // 7. Resolve actual file
-        $resolvedFile = realpath(
-            $uploadDirectory . DIRECTORY_SEPARATOR . $storedFilename
-        );
-
-        if (
-            $resolvedFile === false ||
-            !is_file($resolvedFile) ||
-            !str_starts_with(
-                $resolvedFile,
-                $uploadDirectory . DIRECTORY_SEPARATOR
-            )
-        ) {
-            throw new \RuntimeException('Document file is unavailable.');
-        }
-
-        // 8. Prepare download
-        $filename = basename($document['original_filename']);
-
-        $mimeType = $document['file_type'] ?: 'application/octet-stream';
-
-        if (!preg_match('/^[a-zA-Z0-9.+-]+\/[a-zA-Z0-9.+-]+$/', $mimeType)) {
-            $mimeType = 'application/octet-stream';
-        }
-
-        // 9. Clear output buffers
-        while (ob_get_level() > 0) {
-            ob_end_clean();
-        }
-
-        // 10. Send download headers
-        header('Content-Description: File Transfer');
-        header('Content-Type: ' . $mimeType);
-
-        header(
-            "Content-Disposition: attachment; filename*=UTF-8''" .
-            rawurlencode($filename)
-        );
-
-        header('Content-Length: ' . filesize($resolvedFile));
-        header('X-Content-Type-Options: nosniff');
-        header('Cache-Control: private, no-store, no-cache, must-revalidate');
-
-        readfile($resolvedFile);
-        exit;
-
-    } catch (\Throwable $e) {
-
-        error_log('DOCUMENT DOWNLOAD ERROR: ' . $e->getMessage());
-
-        if (!headers_sent()) {
-            http_response_code(400);
-            header('Content-Type: text/plain; charset=UTF-8');
-
-            echo 'Unable to download document: ' .
-                htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8');
-        }
-
-        exit;
     }
-}
 
 }

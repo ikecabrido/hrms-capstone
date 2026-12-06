@@ -305,7 +305,11 @@
                                                         data-bs-target="#viewDocumentModal" data-document-url="<?= htmlspecialchars(
                                                             asset(
                                                                 'assets/uploads/employee_documents/' .
-                                                                rawurlencode(basename(str_replace('\\', '/', $document['file_path'])))
+                                                                rawurlencode(
+                                                                    basename(
+                                                                        str_replace('\\', '/', $document['file_path'] ?? '')
+                                                                    )
+                                                                )
                                                             ),
                                                             ENT_QUOTES,
                                                             'UTF-8'
@@ -547,129 +551,6 @@
 <?php require __DIR__ . '/create.php'; ?>
 <script src="<?= asset('js/function/document-recognition.js') ?>"></script>
 <script>
-
-    document.addEventListener('DOMContentLoaded', function () {
-
-        // ==========================================
-        // DOCUMENT PREVIEW MODAL
-        // ==========================================
-
-        const viewModal = document.getElementById('viewDocumentModal');
-        const previewFrame = document.getElementById('documentPreviewFrame');
-        const fileName = document.getElementById('viewDocumentFileName');
-
-        if (viewModal && previewFrame) {
-
-            viewModal.addEventListener('show.bs.modal', function (event) {
-
-                const button = event.relatedTarget;
-
-                if (!button) {
-                    console.error('Document preview trigger not found.');
-                    return;
-                }
-
-                const documentUrl = button.dataset.documentUrl;
-                const documentName = button.dataset.documentName;
-
-                if (!documentUrl) {
-                    console.error('Document URL is missing.');
-                    previewFrame.src = 'about:blank';
-
-                    if (fileName) {
-                        fileName.textContent = 'Unable to load document.';
-                    }
-
-                    return;
-                }
-
-                try {
-                    // Resolve relative URL using the current website origin.
-                    const resolvedUrl = new URL(
-                        documentUrl,
-                        window.location.origin
-                    );
-
-                    console.log('Document preview URL:', resolvedUrl.href);
-
-                    // Update iframe.
-                    previewFrame.src = resolvedUrl.href;
-
-                    // Update filename.
-                    if (fileName) {
-                        fileName.textContent =
-                            documentName || 'Document Preview';
-                    }
-
-                } catch (error) {
-                    console.error('Invalid document URL:', error);
-
-                    previewFrame.src = 'about:blank';
-
-                    if (fileName) {
-                        fileName.textContent = 'Invalid document URL.';
-                    }
-                }
-            });
-
-            // Reset iframe after closing modal.
-            viewModal.addEventListener('hidden.bs.modal', function () {
-                previewFrame.src = 'about:blank';
-
-                if (fileName) {
-                    fileName.textContent = 'Loading document...';
-                }
-            });
-
-        } else {
-            console.error('Document preview modal elements not found.');
-        }
-
-
-        // ==========================================
-        // DOCUMENT SEARCH
-        // ==========================================
-
-        const searchInput = document.getElementById('documentSearch');
-        const table = document.getElementById('employeeDocumentsTable');
-        const noResults = document.getElementById('noSearchResults');
-
-        if (searchInput && table) {
-
-            searchInput.addEventListener('input', function () {
-
-                const searchValue = this.value.toLowerCase().trim();
-
-                const rows = table.querySelectorAll(
-                    'tbody tr.document-row'
-                );
-
-                let visibleCount = 0;
-
-                rows.forEach(function (row) {
-
-                    const rowText = row.textContent.toLowerCase();
-                    const matches = rowText.includes(searchValue);
-
-                    row.style.display = matches ? '' : 'none';
-
-                    if (matches) {
-                        visibleCount++;
-                    }
-
-                });
-
-                if (noResults) {
-                    noResults.style.display =
-                        visibleCount === 0 && rows.length > 0 ? '' : 'none';
-                }
-
-            });
-
-        }
-
-    });
-
     document.querySelectorAll('.modal').forEach(modal => {
         document.body.appendChild(modal);
     });
