@@ -60,6 +60,9 @@ try {
         if ((int) ($result['http_status'] ?? 0) !== $expectedStatus) {
             throw new RuntimeException("Provider fixture {$model} did not return HTTP {$expectedStatus}.");
         }
+        if ((int) ($result['retries'] ?? -1) !== 0) {
+            throw new RuntimeException("Provider fixture {$model} exceeded the configured retry bound.");
+        }
     }
     echo "PASS provider secret seam\n";
     exit(0);

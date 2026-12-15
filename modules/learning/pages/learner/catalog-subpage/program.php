@@ -1,6 +1,23 @@
 <?php
 include_once __DIR__ . '/../../../classes/Employee.php';
+require_once dirname(__DIR__, 3) . '/classes/programfeedback.php';
+require_once dirname(__DIR__, 3) . '/classes/trainingobservation.php';
 require_once dirname(__DIR__, 5) . '/database/db.php';
+
+function lpf_h($value): string
+{
+    return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+}
+
+function lpf_score_options($selected): string
+{
+    $labels = [1 => '1 — Needs improvement', 2 => '2 — Developing', 3 => '3 — Meets expectations', 4 => '4 — Strong', 5 => '5 — Excellent'];
+    $html = '<option value="">Not rated</option>';
+    foreach ($labels as $value => $label) {
+        $html .= '<option value="' . $value . '"' . ((string) $selected === (string) $value ? ' selected' : '') . '>' . lpf_h($label) . '</option>';
+    }
+    return $html;
+}
 
 $employeeClass = new Employee();
 $learnerId = (int) ($employeeClass->getEmployeeId() ?? 0);
@@ -43,6 +60,36 @@ try {
 } catch (Throwable $e) {
     DbError::capture($e, 'learner/catalog-subpage/program');
     $program = null;
+}
+
+// Participant-only feedback, reflections, and observations shared with this trainee.
+$isParticipant = false;
+$feedbackSchemaReady = false;
+$myFeedback = null;
+$feedbackQuestions = [];
+$feedbackTrainers = [];
+$myReflections = [];
+$sharedObservations = [];
+
+if ($program && $learnerId > 0) {
+    try {
+        $feedbackService = new ProgramFeedback($pdo);
+        $feedbackSchemaReady = $feedbackService->schemaReady();
+        if ($feedbackSchemaReady && $feedbackService->participantRow((int) $program['id'], $learnerId)) {
+            $isParticipant = true;
+            $myFeedback = $feedbackService->getForParticipant((int) $program['id'], $learnerId);
+            $feedbackQuestions = $feedbackService->questionsForProgram((int) $program['id']);
+            $feedbackTrainers = $feedbackService->assignedTrainers((int) $program['id']);
+            $myReflections = $feedbackService->reflectionsForProgram((int) $program['id'], $learnerId);
+
+            $observationService = new TrainingObservation($pdo);
+            if ($observationService->schemaReady()) {
+                $sharedObservations = $observationService->listSharedForTrainee((int) $program['id'], $learnerId);
+            }
+        }
+    } catch (Throwable $e) {
+        DbError::capture($e, 'learner/catalog-subpage/program-feedback');
+    }
 }
 
 if (!$program) {
@@ -132,4 +179,227 @@ if (!$program) {
             </div>
         <?php endif; ?>
     </div>
+
+    <?php if ($isParticipant): ?>
+        <?php if ($sharedObservations): ?>
+            <div class="mode-card" style="margin-bottom:1.5rem;">
+                <h2 style="margin-bottom:0.5rem;">Observations shared with you</h2>
+                <p style="color:#666; margin-bottom:1rem;">Notes your trainer chose to share from this training.</p>
+                <?php foreach ($sharedObservations as $sharedObservation): ?>
+                    <div style="border:1px solid #eee; border-radius:10px; padding:1rem; margin-bottom:0.75rem;">
+                        <p style="color:#666; font-size:0.85rem;">
+                            <?= lpf_h($sharedObservation['trainer_name'] ?? '') ?> · <?= lpf_h($sharedObservation['observed_at'] ?? '') ?>
+                        </p>
+                        <?php if (!empty($sharedObservation['activity'])): ?>
+                            <p><strong>Activity:</strong> <?= lpf_h($sharedObservation['activity']) ?></p>
+                        <?php endif; ?>
+                        <?php if (!empty($sharedObservation['competencies'])): ?>
+                            <p>
+                                <?php foreach ($sharedObservation['competencies'] as $competency): ?>
+                                    <span class="pill"><?= lpf_h($competency['skill_name'] ?? '') ?>: <?= lpf_h(str_replace('_', ' ', (string) ($competency['rating'] ?? ''))) ?></span>
+                                <?php endforeach; ?>
+                            </p>
+                        <?php endif; ?>
+                        <?php if (!empty($sharedObservation['strengths'])): ?>
+                            <p><strong>Strengths:</strong> <?= lpf_h($sharedObservation['strengths']) ?></p>
+                        <?php endif; ?>
+                        <?php if (!empty($sharedObservation['gaps'])): ?>
+                            <p><strong>To develop:</strong> <?= lpf_h($sharedObservation['gaps']) ?></p>
+                        <?php endif; ?>
+                        <?php if (!empty($sharedObservation['follow_up_action'])): ?>
+                            <p><strong>Follow-up:</strong> <?= lpf_h($sharedObservation['follow_up_action']) ?></p>
+                        <?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+
+        <div class="mode-card" style="margin-bottom:1.5rem;" id="lpf-feedback-card">
+            <h2 style="margin-bottom:0.5rem;">Your feedback about this training</h2>
+            <p style="color:#666; margin-bottom:1rem;">
+                Help us improve this program and support your trainer. Your answers are confidential:
+                trainers only see averages and comments once at least 5 trainees have responded.
+                <?php if (($myFeedback['status'] ?? '') === 'submitted'): ?>
+                    <strong>You have submitted feedback — you can still update it.</strong>
+                <?php endif; ?>
+            </p>
+            <form id="lpf-feedback-form" data-skip>
+                <input type="hidden" name="program_id" value="<?= (int) $program['id'] ?>" />
+                <?php foreach (ProgramFeedback::DIMENSIONS as $field => $label): ?>
+                    <label style="display:block; margin-bottom:0.9rem;">
+                        <span style="display:block; font-weight:600; margin-bottom:0.25rem;"><?= lpf_h($label) ?></span>
+                        <select name="<?= lpf_h($field) ?>" style="width:100%; padding:0.55rem; border-radius:8px; border:1px solid #ccc;">
+                            <?= lpf_score_options($myFeedback[$field] ?? '') ?>
+                        </select>
+                    </label>
+                <?php endforeach; ?>
+
+                <label style="display:block; margin-bottom:0.9rem;">
+                    <span style="display:block; font-weight:600; margin-bottom:0.25rem;">Would you recommend this training to a colleague?</span>
+                    <select name="would_recommend" style="width:100%; padding:0.55rem; border-radius:8px; border:1px solid #ccc;">
+                        <option value="">Choose…</option>
+                        <option value="1" <?= (string) ($myFeedback['would_recommend'] ?? '') === '1' ? 'selected' : '' ?>>Yes</option>
+                        <option value="0" <?= (string) ($myFeedback['would_recommend'] ?? '') === '0' ? 'selected' : '' ?>>No</option>
+                    </select>
+                </label>
+
+                <?php foreach ($feedbackTrainers as $trainer): ?>
+                    <label style="display:block; margin-bottom:0.9rem;">
+                        <span style="display:block; font-weight:600; margin-bottom:0.25rem;">Rate trainer: <?= lpf_h($trainer['full_name'] ?? '') ?></span>
+                        <select name="trainer_scores[<?= (int) ($trainer['employee_id'] ?? 0) ?>]" style="width:100%; padding:0.55rem; border-radius:8px; border:1px solid #ccc;">
+                            <?= lpf_score_options($myFeedback['trainer_scores'][(int) ($trainer['employee_id'] ?? 0)] ?? '') ?>
+                        </select>
+                    </label>
+                <?php endforeach; ?>
+
+                <?php foreach ($feedbackQuestions as $question): ?>
+                    <?php $qid = (int) ($question['id'] ?? 0); $answer = $myFeedback['answers'][$qid] ?? null; ?>
+                    <label style="display:block; margin-bottom:0.9rem;">
+                        <span style="display:block; font-weight:600; margin-bottom:0.25rem;"><?= lpf_h($question['question_text'] ?? '') ?></span>
+                        <?php if (($question['question_type'] ?? '') === 'likert_1_5'): ?>
+                            <select name="answers[<?= $qid ?>][rating]" style="width:100%; padding:0.55rem; border-radius:8px; border:1px solid #ccc;">
+                                <?= lpf_score_options($answer['rating'] ?? '') ?>
+                            </select>
+                        <?php elseif (($question['question_type'] ?? '') === 'yes_no'): ?>
+                            <select name="answers[<?= $qid ?>][text]" style="width:100%; padding:0.55rem; border-radius:8px; border:1px solid #ccc;">
+                                <option value="">Choose…</option>
+                                <option value="yes" <?= ($answer['text'] ?? '') === 'yes' ? 'selected' : '' ?>>Yes</option>
+                                <option value="no" <?= ($answer['text'] ?? '') === 'no' ? 'selected' : '' ?>>No</option>
+                            </select>
+                        <?php else: ?>
+                            <textarea name="answers[<?= $qid ?>][text]" rows="3" style="width:100%; padding:0.55rem; border-radius:8px; border:1px solid #ccc;"><?= lpf_h($answer['text'] ?? '') ?></textarea>
+                        <?php endif; ?>
+                    </label>
+                <?php endforeach; ?>
+
+                <label style="display:block; margin-bottom:0.9rem;">
+                    <span style="display:block; font-weight:600; margin-bottom:0.25rem;">What worked well?</span>
+                    <textarea name="what_worked" rows="3" style="width:100%; padding:0.55rem; border-radius:8px; border:1px solid #ccc;"><?= lpf_h($myFeedback['what_worked'] ?? '') ?></textarea>
+                </label>
+                <label style="display:block; margin-bottom:0.9rem;">
+                    <span style="display:block; font-weight:600; margin-bottom:0.25rem;">What should improve?</span>
+                    <textarea name="what_to_improve" rows="3" style="width:100%; padding:0.55rem; border-radius:8px; border:1px solid #ccc;"><?= lpf_h($myFeedback['what_to_improve'] ?? '') ?></textarea>
+                </label>
+                <label style="display:block; margin-bottom:0.9rem;">
+                    <span style="display:block; font-weight:600; margin-bottom:0.25rem;">Anything else?</span>
+                    <textarea name="additional_comments" rows="2" style="width:100%; padding:0.55rem; border-radius:8px; border:1px solid #ccc;"><?= lpf_h($myFeedback['additional_comments'] ?? '') ?></textarea>
+                </label>
+
+                <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
+                    <button type="submit" class="pm-btn pm-btn-quiet" id="lpf-feedback-draft-btn">Save draft</button>
+                    <button type="submit" class="pm-btn pm-btn-primary" id="lpf-feedback-submit-btn" name="submitted" value="1">
+                        <i class="fas fa-paper-plane" aria-hidden="true"></i> Submit feedback
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <div class="mode-card" style="margin-bottom:1.5rem;">
+            <h2 style="margin-bottom:0.5rem;">Reflection</h2>
+            <p style="color:#666; margin-bottom:1rem;">Note what you learned, what blocks you, and where you want help. Your trainers can see this.</p>
+            <form id="lpf-reflection-form" data-skip>
+                <input type="hidden" name="program_id" value="<?= (int) $program['id'] ?>" />
+                <label style="display:block; margin-bottom:0.9rem;">
+                    <span style="display:block; font-weight:600; margin-bottom:0.25rem;">Date</span>
+                    <input type="date" name="reflection_date" value="<?= lpf_h(date('Y-m-d')) ?>" style="width:100%; padding:0.55rem; border-radius:8px; border:1px solid #ccc;" />
+                </label>
+                <label style="display:block; margin-bottom:0.9rem;">
+                    <span style="display:block; font-weight:600; margin-bottom:0.25rem;">Session (optional)</span>
+                    <select name="session_id" style="width:100%; padding:0.55rem; border-radius:8px; border:1px solid #ccc;">
+                        <option value="">Not session-bound</option>
+                        <?php foreach ($videoConfs as $conf): ?>
+                            <option value="<?= (int) ($conf['conf_id'] ?? 0) ?>"><?= lpf_h($conf['title'] ?? 'Session') ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+                <label style="display:block; margin-bottom:0.9rem;">
+                    <span style="display:block; font-weight:600; margin-bottom:0.25rem;">What I learned</span>
+                    <textarea name="learned" rows="3" style="width:100%; padding:0.55rem; border-radius:8px; border:1px solid #ccc;"></textarea>
+                </label>
+                <label style="display:block; margin-bottom:0.9rem;">
+                    <span style="display:block; font-weight:600; margin-bottom:0.25rem;">Blockers</span>
+                    <textarea name="blockers" rows="2" style="width:100%; padding:0.55rem; border-radius:8px; border:1px solid #ccc;"></textarea>
+                </label>
+                <label style="display:block; margin-bottom:0.9rem;">
+                    <span style="display:block; font-weight:600; margin-bottom:0.25rem;">Help I need</span>
+                    <textarea name="help_needed" rows="2" style="width:100%; padding:0.55rem; border-radius:8px; border:1px solid #ccc;"></textarea>
+                </label>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem; margin-bottom:0.9rem;">
+                    <label style="display:block;">
+                        <span style="display:block; font-weight:600; margin-bottom:0.25rem;">Confidence before (1–5)</span>
+                        <select name="confidence_before" style="width:100%; padding:0.55rem; border-radius:8px; border:1px solid #ccc;"><?= lpf_score_options('') ?></select>
+                    </label>
+                    <label style="display:block;">
+                        <span style="display:block; font-weight:600; margin-bottom:0.25rem;">Confidence now (1–5)</span>
+                        <select name="confidence_after" style="width:100%; padding:0.55rem; border-radius:8px; border:1px solid #ccc;"><?= lpf_score_options('') ?></select>
+                    </label>
+                </div>
+                <button type="submit" class="pm-btn pm-btn-primary" id="lpf-reflection-btn">
+                    <i class="fas fa-save" aria-hidden="true"></i> Save reflection
+                </button>
+            </form>
+
+            <?php if ($myReflections): ?>
+                <h3 style="margin:1.25rem 0 0.5rem;">Your past reflections</h3>
+                <?php foreach ($myReflections as $reflection): ?>
+                    <div style="border-top:1px solid #eee; padding:0.75rem 0;">
+                        <p style="color:#666; font-size:0.85rem;"><?= lpf_h($reflection['reflection_date'] ?? '') ?></p>
+                        <?php if (!empty($reflection['learned'])): ?><p><strong>Learned:</strong> <?= lpf_h($reflection['learned']) ?></p><?php endif; ?>
+                        <?php if (!empty($reflection['blockers'])): ?><p><strong>Blockers:</strong> <?= lpf_h($reflection['blockers']) ?></p><?php endif; ?>
+                        <?php if (!empty($reflection['help_needed'])): ?><p><strong>Help needed:</strong> <?= lpf_h($reflection['help_needed']) ?></p><?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
+            <?php endif; ?>
+        </div>
+
+        <script>
+        (function () {
+            var csrfToken = window.CSRF_TOKEN || (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+            var submitAsDraft = true;
+
+            function bindForm(formId, url, buttonId, successReload) {
+                var form = document.getElementById(formId);
+                if (!form) return;
+                form.addEventListener('submit', function (event) {
+                    event.preventDefault();
+                    var button = document.getElementById(buttonId);
+                    var original = button ? button.innerHTML : '';
+                    if (button) { button.disabled = true; }
+                    var body = new FormData(form);
+                    if (formId === 'lpf-feedback-form' && !submitAsDraft) {
+                        body.set('submitted', '1');
+                    }
+                    fetch(url, {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrfToken },
+                        body: body
+                    })
+                    .then(function (response) { return response.json().then(function (data) { return { ok: response.ok, data: data }; }); })
+                    .then(function (result) {
+                        if (!result.ok || !result.data.success) {
+                            throw new Error(result.data.message || result.data.error || 'Unable to save.');
+                        }
+                        if (window.showToast) window.showToast(result.data.message || 'Saved.', 'success');
+                        if (successReload) setTimeout(function () { window.location.reload(); }, 700);
+                    })
+                    .catch(function (error) {
+                        if (window.showToast) window.showToast(error.message || 'Unable to save.', 'error');
+                    })
+                    .finally(function () {
+                        if (button) { button.disabled = false; button.innerHTML = original; }
+                    });
+                });
+            }
+
+            var draftBtn = document.getElementById('lpf-feedback-draft-btn');
+            var submitBtn = document.getElementById('lpf-feedback-submit-btn');
+            if (draftBtn) draftBtn.addEventListener('click', function () { submitAsDraft = true; });
+            if (submitBtn) submitBtn.addEventListener('click', function () { submitAsDraft = false; });
+
+            bindForm('lpf-feedback-form', 'pages/learner/catalog-subpage/ajax/save-program-feedback.php', 'lpf-feedback-submit-btn', true);
+            bindForm('lpf-reflection-form', 'pages/learner/catalog-subpage/ajax/save-trainee-reflection.php', 'lpf-reflection-btn', true);
+        })();
+        </script>
+    <?php endif; ?>
 </div>

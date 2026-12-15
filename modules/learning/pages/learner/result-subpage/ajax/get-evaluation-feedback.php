@@ -20,7 +20,7 @@ try {
 
     if ($evaluationId > 0) {
         $stmt = $pdo->prepare("
-            SELECT ef.id, ef.rating, ef.comment, ef.created_at,
+            SELECT ef.id, ef.comment, ef.created_at,
                    e.title AS evaluation_title,
                    c.title AS course_title
             FROM ld_evaluation_feedback ef
@@ -32,7 +32,7 @@ try {
         $stmt->execute([':eid' => $evaluationId, ':lid' => $learnerId]);
     } else {
         $stmt = $pdo->prepare("
-            SELECT ef.id, ef.rating, ef.comment, ef.created_at,
+            SELECT ef.id, ef.comment, ef.created_at,
                    e.title AS evaluation_title,
                    c.title AS course_title
             FROM ld_evaluation_feedback ef
@@ -51,7 +51,7 @@ try {
         'items' => array_map(function ($item) {
             return [
                 'id' => (int) $item['id'],
-                'rating' => $item['rating'] !== null ? (int) $item['rating'] : null,
+                'rating' => null,
                 'comment' => $item['comment'],
                 'evaluation_title' => $item['evaluation_title'],
                 'course_title' => $item['course_title'],

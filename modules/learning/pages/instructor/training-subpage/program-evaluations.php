@@ -107,6 +107,8 @@ $avg = $summary['average_score'] !== null ? number_format((float) $summary['aver
         <div class="pm-topbar-actions">
             <?php if ($programId > 0 && $program && $allowed): ?>
                 <a class="pm-btn pm-btn-quiet" href="?page=instructor/training-subpage/program&id=<?= (int) $programId ?>"><i class="fas fa-pen-to-square" aria-hidden="true"></i> Edit Program</a>
+                <a class="pm-btn pm-btn-quiet" href="?page=instructor/training-subpage/program-feedback&id=<?= (int) $programId ?>"><i class="fas fa-comments" aria-hidden="true"></i> Trainee Feedback</a>
+                <a class="pm-btn pm-btn-quiet" href="?page=instructor/training-subpage/program-observations&id=<?= (int) $programId ?>"><i class="fas fa-eye" aria-hidden="true"></i> Observations</a>
             <?php endif; ?>
             <a class="pm-btn pm-btn-quiet" href="<?= pm_h($listingUrl) ?>"><i class="fas fa-list-check" aria-hidden="true"></i> All Programs</a>
         </div>
@@ -330,6 +332,9 @@ $avg = $summary['average_score'] !== null ? number_format((float) $summary['aver
                                         <button type="button" class="pm-btn pm-btn-primary pm-eval-open" data-assessment="<?= pe_h(json_encode($assessmentPayload, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT)) ?>">
                                             <i class="fas fa-clipboard-check" aria-hidden="true"></i> <?= !empty($participant['assessment_id']) ? 'Edit' : 'Evaluate' ?>
                                         </button>
+                                        <a class="pm-btn pm-btn-quiet" href="?page=instructor/training-subpage/program-observations&id=<?= (int) $programId ?>&employee_id=<?= (int) ($participant['employee_id'] ?? 0) ?>">
+                                            <i class="fas fa-eye" aria-hidden="true"></i> Observe
+                                        </a>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
@@ -342,6 +347,16 @@ $avg = $summary['average_score'] !== null ? number_format((float) $summary['aver
 </div>
 
 <?php if ($programId > 0 && $program && $allowed && $participants): ?>
+    <section class="pm-card" id="pm-ai-panel">
+        <h2><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Trainer AI assistant</h2>
+        <p>Draft-only help from this program&rsquo;s assessments, observations, reflections and trainee feedback.
+           Nothing is saved, sent, or enrolled automatically &mdash; you review and save through the normal screens.
+           Instructors need the &ldquo;Trainer access&rdquo; AI setting enabled by an administrator.</p>
+        <button type="button" class="pm-btn pm-btn-quiet" id="pm-ai-brief-btn" data-program-id="<?= (int) $programId ?>">
+            <i class="fas fa-list-check" aria-hidden="true"></i> Prepare cohort brief
+        </button>
+        <pre id="pm-ai-result" hidden style="white-space:pre-wrap; margin-top:1rem;"></pre>
+    </section>
     <div id="pm-eval-modal" class="modal-overlay ld-modal-scrim" role="dialog" aria-modal="true" aria-labelledby="pm-eval-title" style="display:none;">
         <div class="ld-modal-panel pm-modal-panel pm-eval-modal-panel">
             <form id="pm-eval-form" data-skip>
@@ -421,6 +436,9 @@ $avg = $summary['average_score'] !== null ? number_format((float) $summary['aver
                         <span>Feedback</span>
                         <textarea class="pm-input" name="feedback" id="pm-eval-feedback" rows="4" placeholder="What did the trainee do well? What needs follow-up?"></textarea>
                     </label>
+                    <button type="button" class="pm-btn pm-btn-quiet" id="pm-eval-ai-draft">
+                        <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Draft feedback &amp; recommendations with AI (from observations)
+                    </button>
                     <label class="pm-field">
                         <span>Recommendations</span>
                         <textarea class="pm-input" name="recommendations" id="pm-eval-recommendations" rows="3" placeholder="Suggested next steps, coaching, or follow-up training."></textarea>
@@ -522,5 +540,86 @@ $avg = $summary['average_score'] !== null ? number_format((float) $summary['aver
             }
         });
     });
+})();
+</script>
+<script>
+(function () {
+    var csrfToken = window.CSRF_TOKEN || (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+    var endpoint = 'pages/admin/ai-assistant/ajax/trainer-assistant.php';
+
+    function callTrainerAi(payload) {
+        return fetch(endpoint, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-Token': csrfToken
+            },
+            body: JSON.stringify(payload)
+        }).then(function (response) {
+            return response.json().then(function (data) { return { ok: response.ok, data: data }; });
+        }).then(function (result) {
+            if (!result.ok || !result.data.success) {
+                throw new Error(result.data.error || result.data.message || 'The trainer assistant could not complete this request.');
+            }
+            return result.data.reply || '';
+        });
+    }
+
+    var briefBtn = document.getElementById('pm-ai-brief-btn');
+    if (briefBtn) {
+        briefBtn.addEventListener('click', function () {
+            var out = document.getElementById('pm-ai-result');
+            var original = briefBtn.innerHTML;
+            briefBtn.disabled = true;
+            briefBtn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Preparing brief...';
+            callTrainerAi({ action: 'brief', program_id: parseInt(briefBtn.dataset.programId || '0', 10) })
+                .then(function (reply) {
+                    out.textContent = reply;
+                    out.hidden = false;
+                })
+                .catch(function (error) {
+                    if (window.showToast) window.showToast(error.message, 'error');
+                })
+                .finally(function () {
+                    briefBtn.disabled = false;
+                    briefBtn.innerHTML = original;
+                });
+        });
+    }
+
+    var draftBtn = document.getElementById('pm-eval-ai-draft');
+    if (draftBtn) {
+        draftBtn.addEventListener('click', function () {
+            var employeeId = parseInt((document.getElementById('pm-eval-employee-id') || {}).value || '0', 10);
+            var programId = parseInt((document.querySelector('#pm-eval-form input[name="program_id"]') || {}).value || '0', 10);
+            if (!employeeId || !programId) {
+                if (window.showToast) window.showToast('Open a trainee evaluation first.', 'error');
+                return;
+            }
+            var original = draftBtn.innerHTML;
+            draftBtn.disabled = true;
+            draftBtn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Drafting...';
+            callTrainerAi({ action: 'draft_comment', program_id: programId, employee_id: employeeId })
+                .then(function (reply) {
+                    var marker = reply.indexOf('Recommendations:');
+                    if (marker > 0) {
+                        document.getElementById('pm-eval-feedback').value = reply.slice(0, marker).replace(/^Feedback:\s*/i, '').trim();
+                        document.getElementById('pm-eval-recommendations').value = reply.slice(marker + 'Recommendations:'.length).trim();
+                    } else {
+                        document.getElementById('pm-eval-feedback').value = reply;
+                    }
+                    if (window.showToast) window.showToast('AI draft added — review before saving.', 'success');
+                })
+                .catch(function (error) {
+                    if (window.showToast) window.showToast(error.message, 'error');
+                })
+                .finally(function () {
+                    draftBtn.disabled = false;
+                    draftBtn.innerHTML = original;
+                });
+        });
+    }
 })();
 </script>

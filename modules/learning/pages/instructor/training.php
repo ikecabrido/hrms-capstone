@@ -281,6 +281,12 @@ function renderTrainingCards($items, $label, $pageUrl, $typeIcons = []) {
                 <a class="catalog-evaluations-link" href="?page=instructor/training-subpage/program-evaluations">
                     <i class="fas fa-clipboard-check" aria-hidden="true"></i> Trainee Evaluations
                 </a>
+                <a class="catalog-evaluations-link" href="?page=instructor/training-subpage/program-feedback">
+                    <i class="fas fa-comments" aria-hidden="true"></i> Trainee Feedback
+                </a>
+                <a class="catalog-evaluations-link" href="?page=instructor/training-subpage/program-observations">
+                    <i class="fas fa-eye" aria-hidden="true"></i> Observations
+                </a>
                 <div class="catalog-add-wrap" id="tr-catalog-add-wrap">
                     <button type="button" id="tr-catalog-add-btn" class="cat-add-btn" aria-label="Add learning path" title="Add learning path">
                         <i class="fas fa-plus" aria-hidden="true"></i>

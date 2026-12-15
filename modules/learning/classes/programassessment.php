@@ -150,6 +150,22 @@ class ProgramAssessment
 
             $assessment = $this->getForParticipant($programId, $employeeId);
 
+            // A completed assessment completes the participant's program run.
+            // This is the signal used to prompt trainee feedback.
+            if ($status === 'completed') {
+                try {
+                    $completeStmt = $this->conn->prepare(
+                        "UPDATE ld_program_participant
+                            SET status = 'completed', completed_at = COALESCE(completed_at, NOW())
+                          WHERE program_id = :program_id AND employee_id = :employee_id
+                            AND status <> 'withdrawn'"
+                    );
+                    $completeStmt->execute([':program_id' => $programId, ':employee_id' => $employeeId]);
+                } catch (Throwable $completeError) {
+                    error_log('ProgramAssessment::save completion update failed: ' . $completeError->getMessage());
+                }
+            }
+
             return [
                 'success' => true,
                 'message' => 'Evaluation saved.',

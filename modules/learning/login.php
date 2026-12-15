@@ -193,10 +193,7 @@ $loginSkillsJson = json_encode(
                     </div>
 
                     <div class="input-group">
-                        <div class="field-head">
-                            <label for="password">Password</label>
-                            <a class="forgot" href="#">Forgot ID or password?</a>
-                        </div>
+                        <label for="password">Password</label>
                         <div class="field">
                             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <rect x="3" y="11" width="18" height="11" rx="2"></rect>
@@ -208,6 +205,9 @@ $loginSkillsJson = json_encode(
                                    placeholder="Enter your password"
                                    required
                                    autocomplete="current-password">
+                        </div>
+                        <div class="forgot-row">
+                            <a class="forgot" href="#">Forgot ID or password?</a>
                         </div>
                     </div>
 

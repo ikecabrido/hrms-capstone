@@ -134,7 +134,7 @@ try {
     ld_study_redirect('?page=learner/study');
 }
 ?>
-<div class="module-content">
+<div class="module-content" id="quiz-root">
     <!-- Sticky bar: quiz info + timer + submit -->
     <div class="quiz-bar">
         <div class="quiz-bar-info">
@@ -142,6 +142,7 @@ try {
             <span class="quiz-bar-sub"><?= htmlspecialchars($course['title'] ?? '') ?></span>
         </div>
         <div class="quiz-bar-actions">
+            <div id="exam-strikes-pill" class="quiz-timer" style="display:none; color:#dc3545;" title="Leaving the quiz, switching tabs, or copying content counts as a strike. 3 strikes auto-submits your quiz.">Strikes: 0/3</div>
             <div id="timer-display" class="quiz-timer"><?php if ($quizDurationSeconds !== null): ?>--:--<?php else: ?>&infin;<?php endif; ?></div>
             <button type="button" id="submit-quiz-btn" class="quiz-btn quiz-btn-primary">
                 <i class="fas fa-paper-plane"></i> Submit Quiz
@@ -223,6 +224,64 @@ try {
             </div>
             <div class="quiz-nav-count"><b id="answered-count">0</b> / <?= count($questions) ?> answered</div>
         </aside>
+    </div>
+</div>
+
+<!-- Exam Mode overlay: fullscreen + anti-copy + disturbance strikes -->
+<style>
+    body.exam-mode { overscroll-behavior: none; }
+    body:not(.exam-mode) .quiz-layout,
+    body:not(.exam-mode) .quiz-bar { pointer-events: none; }
+    body.exam-mode .quiz-q-text,
+    body.exam-mode .quiz-options,
+    body.exam-mode .quiz-bar-title,
+    body.exam-mode .quiz-bar-sub,
+    body.exam-mode .quiz-nav-panel {
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+    }
+    @media print {
+        body.exam-mode .module-content { display: none !important; }
+    }
+    #exam-overlay, #exam-warning {
+        position: fixed; inset: 0; z-index: 20000;
+        display: flex; align-items: center; justify-content: center;
+        background: rgba(18, 16, 40, 0.88); padding: 1rem;
+    }
+    #exam-warning[hidden] { display: none !important; }
+    .exam-card {
+        max-width: 520px; width: 100%; background: var(--surface, #fff);
+        border-radius: 14px; box-shadow: 0 16px 50px rgba(0,0,0,0.35);
+        padding: 2rem; text-align: center;
+    }
+    .exam-card h2 { margin: 0 0 0.75rem 0; }
+    .exam-card ul { text-align: left; margin: 0 0 1.25rem 1.1rem; color: #444; }
+    .exam-card li { margin-bottom: 0.4rem; }
+</style>
+<div id="exam-overlay" role="dialog" aria-modal="true" aria-labelledby="exam-overlay-title">
+    <div class="exam-card">
+        <div style="font-size:2.6rem; color:var(--primary); margin-bottom:0.75rem;"><i class="fas fa-lock"></i></div>
+        <h2 id="exam-overlay-title">Exam mode</h2>
+        <p style="color:#666; margin-bottom:1rem;">This quiz runs in fullscreen exam mode:</p>
+        <ul>
+            <li>Copying, selecting, and right-clicking quiz content are disabled.</li>
+            <li>Switching tabs, leaving fullscreen, or losing focus counts as a <strong>strike</strong>.</li>
+            <li><strong>3 strikes auto-submit your quiz.</strong> Make sure you are ready before starting.</li>
+        </ul>
+        <button type="button" id="exam-start-btn" class="quiz-btn quiz-btn-primary" style="padding:0.8rem 1.8rem;">
+            <i class="fas fa-expand"></i> Start exam in fullscreen
+        </button>
+        <p style="color:#999; font-size:0.85rem; margin-top:1rem;">On devices without fullscreen support (some phones), the exam still runs full-screen with focus tracking.</p>
+    </div>
+</div>
+<div id="exam-warning" role="alertdialog" aria-modal="true" aria-labelledby="exam-warning-title" hidden>
+    <div class="exam-card">
+        <div style="font-size:2.6rem; color:#dc3545; margin-bottom:0.75rem;"><i class="fas fa-triangle-exclamation"></i></div>
+        <h2 id="exam-warning-title">Warning — strike recorded</h2>
+        <p id="exam-warning-message" style="color:#666; margin-bottom:1rem;"></p>
+        <p style="color:#666; margin-bottom:1.25rem;"><strong id="exam-warning-count"></strong></p>
+        <button type="button" id="exam-resume-btn" class="quiz-btn quiz-btn-primary" style="padding:0.8rem 1.8rem;">I understand — continue</button>
     </div>
 </div>
 
@@ -514,6 +573,155 @@ try {
                         alert(error.message || 'Unable to submit quiz. Please try again.');
                     });
             });
+    }
+
+    // ── Exam mode: fullscreen popup, anti-copy, disturbance strikes ──────────
+    // Deterrent layer only: determined users can still screenshot or use a
+    // second device. Real protection stays server-side (per-session shuffled
+    // questions, answers saved server-side, authoritative timer/auto-submit).
+    var EXAM_MAX_STRIKES = 3;
+    var examStarted = false;
+    var examDone = false;
+    var examStrikes = 0;
+    var examLastStrikeAt = 0;
+    var examOverlay = document.getElementById('exam-overlay');
+    var examWarning = document.getElementById('exam-warning');
+    var examWarningMessage = document.getElementById('exam-warning-message');
+    var examWarningCount = document.getElementById('exam-warning-count');
+    var examStrikesPill = document.getElementById('exam-strikes-pill');
+    var quizRoot = document.getElementById('quiz-root');
+
+    function examRequestFullscreen() {
+        var el = document.documentElement;
+        var request = el.requestFullscreen || el.webkitRequestFullscreen;
+        if (!request) return Promise.resolve(false);
+        try {
+            var result = request.call(el);
+            if (result && typeof result.then === 'function') {
+                return result.then(function () { return true; }).catch(function () { return false; });
+            }
+            return Promise.resolve(true);
+        } catch (e) {
+            return Promise.resolve(false);
+        }
+    }
+
+    function examInFullscreen() {
+        return !!(document.fullscreenElement || document.webkitFullscreenElement);
+    }
+
+    function examUpdatePill() {
+        if (examStrikesPill) {
+            examStrikesPill.style.display = examStarted ? '' : 'none';
+            examStrikesPill.textContent = 'Strikes: ' + examStrikes + '/' + EXAM_MAX_STRIKES;
+        }
+    }
+
+    function examStrike(reason) {
+        if (!examStarted || examDone) return;
+        var now = Date.now();
+        if (now - examLastStrikeAt < 1500) return; // debounce blur+visibility double-fire
+        examLastStrikeAt = now;
+        examStrikes++;
+        examUpdatePill();
+
+        if (examStrikes >= EXAM_MAX_STRIKES) {
+            examDone = true;
+            examWarning.hidden = true;
+            alert('Exam mode: 3 strikes recorded (' + reason + '). Your quiz has been auto-submitted.');
+            if (examInFullscreen() && document.exitFullscreen) {
+                document.exitFullscreen().catch(function () {});
+            }
+            doSubmit(true);
+            return;
+        }
+
+        examWarningMessage.textContent = reason;
+        examWarningCount.textContent = 'Strike ' + examStrikes + ' of ' + EXAM_MAX_STRIKES + ' — one more ' + (EXAM_MAX_STRIKES - examStrikes === 1 ? 'strike' : 'strikes') + ' needed to auto-submit.';
+        examWarning.hidden = false;
+    }
+
+    if (quizRoot && 'inert' in quizRoot) {
+        quizRoot.inert = true;
+    }
+
+    var examStartBtn = document.getElementById('exam-start-btn');
+    if (examStartBtn) {
+        examStartBtn.addEventListener('click', function () {
+            examStarted = true;
+            examLastStrikeAt = Date.now(); // grace period for the fullscreen transition
+            document.body.classList.add('exam-mode');
+            if (quizRoot && 'inert' in quizRoot) {
+                quizRoot.inert = false;
+            }
+            examOverlay.style.display = 'none';
+            examUpdatePill();
+            examRequestFullscreen();
+        });
+    }
+
+    var examResumeBtn = document.getElementById('exam-resume-btn');
+    if (examResumeBtn) {
+        examResumeBtn.addEventListener('click', function () {
+            examWarning.hidden = true;
+            if (!examInFullscreen()) {
+                examRequestFullscreen();
+            }
+        });
+    }
+
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) {
+            examStrike('You switched away from the quiz tab or minimized the window.');
+        }
+    });
+
+    window.addEventListener('blur', function () {
+        examStrike('The quiz window lost focus. Stay in the exam window while answering.');
+    });
+
+    document.addEventListener('fullscreenchange', function () {
+        if (examStarted && !examDone && !examInFullscreen()) {
+            examStrike('You exited fullscreen mode.');
+        }
+    });
+    document.addEventListener('webkitfullscreenchange', function () {
+        if (examStarted && !examDone && !examInFullscreen()) {
+            examStrike('You exited fullscreen mode.');
+        }
+    });
+
+    if (quizRoot) {
+        quizRoot.addEventListener('contextmenu', function (event) {
+            if (examStarted) event.preventDefault();
+        });
+        quizRoot.addEventListener('selectstart', function (event) {
+            if (examStarted) event.preventDefault();
+        });
+        quizRoot.addEventListener('dragstart', function (event) {
+            if (examStarted) event.preventDefault();
+        });
+        ['copy', 'cut'].forEach(function (eventName) {
+            quizRoot.addEventListener(eventName, function (event) {
+                if (!examStarted) return;
+                event.preventDefault();
+                examStrike('Copying quiz content is disabled during the exam.');
+            });
+        });
+    }
+
+    document.addEventListener('keydown', function (event) {
+        if (!examStarted || examDone) return;
+        var key = (event.key || '').toLowerCase();
+        if ((event.ctrlKey || event.metaKey) && (key === 'c' || key === 'x')) {
+            event.preventDefault();
+            examStrike('Copying quiz content is disabled during the exam.');
+        }
+    });
+
+    var examConfirmBtn = document.getElementById('confirm-submit');
+    if (examConfirmBtn) {
+        examConfirmBtn.addEventListener('click', function () { examDone = true; });
     }
 
     // Initialize count

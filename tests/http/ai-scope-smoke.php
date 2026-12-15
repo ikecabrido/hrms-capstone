@@ -58,6 +58,35 @@ try {
         proc_terminate($process);
         throw new RuntimeException('Unauthenticated job endpoint returned an invalid JSON shape.');
     }
+    $postContext = stream_context_create([
+        'http' => [
+            'method' => 'POST',
+            'header' => "Content-Type: application/x-www-form-urlencoded\r\n",
+            'content' => 'action=list',
+            'ignore_errors' => true,
+            'timeout' => 3,
+        ],
+    ]);
+    $postBody = @file_get_contents(
+        'http://127.0.0.1:' . $port . '/modules/learning/pages/admin/ai-assistant/ajax/job.php',
+        false,
+        $postContext
+    );
+    $postStatus = 0;
+    foreach ($http_response_header ?? [] as $header) {
+        if (preg_match('/^HTTP\/\S+\s+(\d+)/', $header, $matches)) {
+            $postStatus = (int) $matches[1];
+        }
+    }
+    if ($postStatus !== 401) {
+        proc_terminate($process);
+        throw new RuntimeException('Unauthenticated POST did not return HTTP 401.');
+    }
+    $postJson = json_decode((string) $postBody, true);
+    if (!is_array($postJson) || ($postJson['success'] ?? true) !== false) {
+        proc_terminate($process);
+        throw new RuntimeException('Unauthenticated POST returned an invalid JSON shape.');
+    }
     proc_terminate($process);
     require_once $root . '/modules/learning/classes/CSRF.php';
     require_once $root . '/modules/learning/classes/AIAuthorization.php';

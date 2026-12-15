@@ -6,7 +6,7 @@
 $profileRoleLabel = 'Trainer';
 require_once __DIR__ . '/../shared/includes/profile-data.php';
 
-$teaching = ['courses' => 0, 'learners' => 0, 'completed' => 0, 'avg_score' => 0.0, 'avg_rating' => 0.0];
+$teaching = ['courses' => 0, 'learners' => 0, 'completed' => 0, 'avg_score' => 0.0, 'avg_rating' => 0.0, 'avg_program_feedback' => 0.0, 'program_feedback_count' => 0];
 $expertise = [];
 
 if ($pdo && $profileId > 0) {
@@ -30,6 +30,24 @@ if ($pdo && $profileId > 0) {
         $stmt = $pdo->prepare("SELECT ROUND(COALESCE(AVG(r.rating), 0), 1) FROM ld_rating r JOIN ld_course c ON c.id = r.course_id WHERE c.instructor_id = :iid");
         $stmt->execute([':iid' => $profileId]);
         $teaching['avg_rating'] = (float) $stmt->fetchColumn();
+
+        // Program feedback (trainee-rated) for programs this trainer owns or
+        // is assigned to. Guarded separately: the table may not exist until
+        // the feedback migration is applied.
+        try {
+            $stmt = $pdo->prepare(
+                "SELECT ROUND(COALESCE(AVG(ts.score), 0), 1) AS avg_score, COUNT(*) AS response_count
+                   FROM ld_program_feedback_trainer_score ts
+                   JOIN ld_program_feedback pf ON pf.id = ts.feedback_id AND pf.status = 'submitted'
+                  WHERE ts.trainer_id = :iid"
+            );
+            $stmt->execute([':iid' => $profileId]);
+            $feedbackRow = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+            $teaching['avg_program_feedback'] = (float) ($feedbackRow['avg_score'] ?? 0);
+            $teaching['program_feedback_count'] = (int) ($feedbackRow['response_count'] ?? 0);
+        } catch (Throwable $e) {
+            // Feedback migration not applied yet; keep defaults.
+        }
 
         $stmt = $pdo->prepare(
             "SELECT s.name, COUNT(*) AS course_count
@@ -83,6 +101,11 @@ $gradebookLink = null;
                 <div class="pfl-stat-label"><i class="fas fa-thumbs-up" aria-hidden="true"></i> Avg Rating</div>
                 <div class="pfl-stat-value is-amber"><?= number_format((float) $teaching['avg_rating'], 1) ?><span style="font-size:1rem;">/5</span></div>
                 <div class="pfl-stat-sub">from course reviews</div>
+            </div>
+            <div class="pfl-stat">
+                <div class="pfl-stat-label"><i class="fas fa-comments" aria-hidden="true"></i> Program Feedback</div>
+                <div class="pfl-stat-value is-amber"><?= number_format((float) $teaching['avg_program_feedback'], 1) ?><span style="font-size:1rem;">/5</span></div>
+                <div class="pfl-stat-sub"><?= (int) $teaching['program_feedback_count'] ?> trainee rating<?= (int) $teaching['program_feedback_count'] !== 1 ? 's' : '' ?></div>
             </div>
         </div>
 

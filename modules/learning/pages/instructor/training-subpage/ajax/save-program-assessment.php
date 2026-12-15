@@ -6,6 +6,7 @@ header('Content-Type: application/json; charset=utf-8');
 
 require_once dirname(__FILE__, 5) . '/classes/program.php';
 require_once dirname(__FILE__, 5) . '/classes/programassessment.php';
+require_once dirname(__FILE__, 5) . '/classes/user.php';
 require_once dirname(__FILE__, 5) . '/classes/LearningRole.php';
 require_once dirname(__FILE__, 5) . '/classes/CSRF.php';
 require_once dirname(__FILE__, 7) . '/database/db.php';
@@ -79,6 +80,22 @@ try {
 
     if (!empty($result['success'])) {
         $result['summary'] = $program->getAssessmentSummary($programId);
+
+        // Completed assessment -> invite the trainee to submit program feedback.
+        if (strtolower(trim((string) ($input['status'] ?? ''))) === 'completed') {
+            try {
+                (new User($pdo))->createNotification([
+                    'user_id' => $traineeId,
+                    'type' => 'program_feedback_request',
+                    'title' => 'How was your training?',
+                    'message' => 'Your trainer has completed your program evaluation. Please share your feedback about the training — it helps improve future sessions.',
+                    'reference_type' => 'program',
+                    'reference_id' => $programId,
+                ]);
+            } catch (Throwable $notifyError) {
+                error_log('Program feedback notification failed: ' . $notifyError->getMessage());
+            }
+        }
         http_response_code(200);
         echo json_encode($result);
         exit;

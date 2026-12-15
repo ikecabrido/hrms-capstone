@@ -306,8 +306,7 @@ body {
     margin-bottom: 1.1rem;
 }
 
-.input-group label,
-.field-head label {
+.input-group label {
     display: block;
     margin-bottom: 0.45rem;
     color: var(--ink);
@@ -360,11 +359,10 @@ body {
     box-shadow: 0 0 0 4px rgba(81, 70, 183, 0.15);
 }
 
-.field-head {
+.forgot-row {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
+    justify-content: flex-end;
+    margin-top: 0.45rem;
 }
 
 .forgot {
