@@ -140,6 +140,243 @@ class TrainerAIAssistantContext
         return null;
     }
 
+    /**
+     * Context for drafting a structured observation note for one trainee:
+     * the same minimized trainee evidence as traineeContext plus the
+     * program's skills (for competency suggestions) and an optional session.
+     */
+    public function observationContext(int $programId, int $employeeId, int $viewerId, bool $isAdmin = false, int $sessionId = 0): ?array
+    {
+        $context = $this->traineeContext($programId, $employeeId, $viewerId, $isAdmin);
+        if ($context === null) {
+            return null;
+        }
+
+        $programService = new Program($this->conn);
+        $skills = [];
+        try {
+            foreach ($programService->getSkills($programId) as $skill) {
+                $name = trim((string) ($skill['name'] ?? ''));
+                if ($name !== '') {
+                    $skills[] = $name;
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('TrainerAIAssistantContext::observationContext skills failed: ' . $e->getMessage());
+        }
+        $context['program']['skills'] = $skills;
+        $context['competency_ratings_allowed'] = TrainingObservation::RATINGS;
+
+        if ($sessionId > 0) {
+            try {
+                $stmt = $this->conn->prepare(
+                    'SELECT title, scheduled_at, platform
+                       FROM ld_video_conference
+                      WHERE id = :id AND program_id = :program_id LIMIT 1'
+                );
+                $stmt->execute([':id' => $sessionId, ':program_id' => $programId]);
+                $session = $stmt->fetch(PDO::FETCH_ASSOC);
+                if ($session) {
+                    $context['session'] = [
+                        'title' => $this->truncate((string) ($session['title'] ?? ''), 160),
+                        'scheduled_at' => $session['scheduled_at'] ?? null,
+                        'platform' => $session['platform'] ?? null,
+                    ];
+                }
+            } catch (Throwable $e) {
+                error_log('TrainerAIAssistantContext::observationContext session failed: ' . $e->getMessage());
+            }
+        }
+
+        return $context;
+    }
+
+    /**
+     * Feedback-only context for the digest feature. Respects the same
+     * confidentiality suppression as the trainer dashboard: below the
+     * minimum group size no averages or comment texts are included.
+     */
+    public function feedbackContext(int $programId, int $viewerId, bool $isAdmin = false): ?array
+    {
+        $programService = new Program($this->conn);
+        $program = $programService->getById($programId);
+        if (!$program || !$programService->canEvaluate($programId, $viewerId, $isAdmin)) {
+            return null;
+        }
+
+        $context = [
+            'program' => ['title' => (string) ($program['title'] ?? '')],
+            'feedback' => null,
+            'comments' => [],
+            'questions' => [],
+            'warnings' => [],
+        ];
+
+        try {
+            $feedback = new ProgramFeedback($this->conn);
+            if (!$feedback->schemaReady()) {
+                $context['warnings'][] = 'Program feedback has not been enabled for this database yet.';
+                return $context;
+            }
+
+            $summary = $feedback->summary($programId, $isAdmin);
+            $context['feedback'] = [
+                'participants' => $summary['participants'],
+                'submitted' => $summary['submitted'],
+                'response_rate_pct' => $summary['response_rate'],
+                'suppressed_below_min_group' => $summary['suppressed'],
+                'averages' => $summary['averages'],
+                'would_recommend_pct' => $summary['would_recommend_pct'],
+                'trainer_averages' => $summary['trainer_averages'],
+            ];
+
+            if (!$summary['suppressed']) {
+                foreach (array_slice($summary['comments'], 0, 15) as $comment) {
+                    $context['comments'][] = [
+                        'what_worked' => $this->truncate((string) ($comment['what_worked'] ?? ''), 400),
+                        'what_to_improve' => $this->truncate((string) ($comment['what_to_improve'] ?? ''), 400),
+                        'additional_comments' => $this->truncate((string) ($comment['additional_comments'] ?? ''), 400),
+                    ];
+                }
+                foreach ($feedback->questionSummary($programId, $isAdmin) as $questionEntry) {
+                    $context['questions'][] = [
+                        'question' => (string) ($questionEntry['question']['question_text'] ?? ''),
+                        'responses' => $questionEntry['responses'],
+                        'average' => $questionEntry['average'],
+                        'sample_comments' => array_slice(array_map(
+                            fn($text) => $this->truncate((string) $text, 300),
+                            $questionEntry['texts']
+                        ), 0, 5),
+                    ];
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('TrainerAIAssistantContext::feedbackContext failed: ' . $e->getMessage());
+            $context['warnings'][] = 'Feedback summary could not be loaded.';
+        }
+
+        return $context;
+    }
+
+    /**
+     * Session-preparation context: program shape, upcoming sessions,
+     * aggregate assessment/feedback signals and the most common skill gaps.
+     * Individual trainee detail is intentionally excluded.
+     */
+    public function sessionPrepContext(int $programId, int $viewerId, bool $isAdmin = false): ?array
+    {
+        $programService = new Program($this->conn);
+        $program = $programService->getById($programId);
+        if (!$program || !$programService->canEvaluate($programId, $viewerId, $isAdmin)) {
+            return null;
+        }
+
+        $skills = [];
+        try {
+            foreach ($programService->getSkills($programId) as $skill) {
+                $skills[] = (string) ($skill['name'] ?? '');
+            }
+        } catch (Throwable $e) {
+            error_log('TrainerAIAssistantContext::sessionPrepContext skills failed: ' . $e->getMessage());
+        }
+
+        $courses = [];
+        try {
+            foreach ($programService->getCourses($programId) as $course) {
+                $courses[] = [
+                    'title' => (string) ($course['title'] ?? ''),
+                    'delivery_mode' => (string) ($course['delivery_mode'] ?? ''),
+                ];
+            }
+        } catch (Throwable $e) {
+            error_log('TrainerAIAssistantContext::sessionPrepContext courses failed: ' . $e->getMessage());
+        }
+
+        $sessions = [];
+        try {
+            $stmt = $this->conn->prepare(
+                "SELECT title, scheduled_at, platform, duration_minutes
+                   FROM ld_video_conference
+                  WHERE program_id = :program_id
+                  ORDER BY scheduled_at ASC LIMIT 5"
+            );
+            $stmt->execute([':program_id' => $programId]);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $session) {
+                $sessions[] = [
+                    'title' => mb_substr((string) ($session['title'] ?? ''), 0, 160),
+                    'scheduled_at' => $session['scheduled_at'] ?? null,
+                    'platform' => (string) ($session['platform'] ?? ''),
+                    'duration_minutes' => isset($session['duration_minutes']) && $session['duration_minutes'] !== null ? (int) $session['duration_minutes'] : null,
+                ];
+            }
+        } catch (Throwable $e) {
+            error_log('TrainerAIAssistantContext::sessionPrepContext sessions failed: ' . $e->getMessage());
+        }
+
+        $participants = $programService->getParticipants($programId);
+        $gapCounts = [];
+        foreach (array_slice($participants, 0, self::MAX_PARTICIPANTS) as $participant) {
+            foreach ($this->latestSkillGaps((int) ($participant['employee_id'] ?? 0)) as $gapName) {
+                $gapCounts[$gapName] = ($gapCounts[$gapName] ?? 0) + 1;
+            }
+        }
+        arsort($gapCounts);
+        $topGaps = [];
+        foreach (array_slice($gapCounts, 0, 5, true) as $gapName => $count) {
+            $topGaps[] = ['skill' => $gapName, 'trainees' => $count];
+        }
+
+        $feedbackAverages = null;
+        $feedbackSuppressed = null;
+        try {
+            $feedback = new ProgramFeedback($this->conn);
+            if ($feedback->schemaReady()) {
+                $feedbackSummary = $feedback->summary($programId, $isAdmin);
+                $feedbackAverages = $feedbackSummary['averages'];
+                $feedbackSuppressed = $feedbackSummary['suppressed'];
+            }
+        } catch (Throwable $e) {
+            error_log('TrainerAIAssistantContext::sessionPrepContext feedback failed: ' . $e->getMessage());
+        }
+
+        $observationGaps = [];
+        try {
+            $observations = new TrainingObservation($this->conn);
+            if ($observations->schemaReady()) {
+                foreach (array_slice($observations->listForProgram($programId, $viewerId, $isAdmin), 0, 5) as $observation) {
+                    $gapText = $this->truncate((string) ($observation['gaps'] ?? ''), 300);
+                    if ($gapText !== null) {
+                        $observationGaps[] = $gapText;
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('TrainerAIAssistantContext::sessionPrepContext observations failed: ' . $e->getMessage());
+        }
+
+        return [
+            'program' => [
+                'title' => (string) ($program['title'] ?? ''),
+                'description' => $this->truncate((string) ($program['description'] ?? ''), 500),
+                'delivery_mode' => (string) ($program['delivery_mode'] ?? ''),
+                'location' => $program['location'] ?? null,
+                'starts_at' => $program['starts_at'] ?? null,
+                'ends_at' => $program['ends_at'] ?? null,
+                'skills' => array_values(array_filter($skills)),
+                'courses' => $courses,
+                'upcoming_sessions' => $sessions,
+            ],
+            'participant_count' => count($participants),
+            'assessment_summary' => $programService->getAssessmentSummary($programId),
+            'top_skill_gaps' => $topGaps,
+            'feedback_averages' => $feedbackAverages,
+            'feedback_suppressed_below_min_group' => $feedbackSuppressed,
+            'recent_observation_gaps' => $observationGaps,
+            'evidence_generated_at' => date('c'),
+            'warnings' => [],
+        ];
+    }
+
     private function participantEntry(int $programId, array $participant, int $viewerId, bool $isAdmin): array
     {
         $employeeId = (int) ($participant['employee_id'] ?? 0);

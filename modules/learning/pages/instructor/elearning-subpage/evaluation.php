@@ -276,6 +276,10 @@ try {
         questionText.style.resize = 'vertical';
         questionText.style.marginBottom = '0.8rem';
 
+        const tokenHint = document.createElement('p');
+        tokenHint.textContent = 'Tip: use {n}, {n2} or {n:10:99} (and {d:1.5:9.5}) in the question or options to generate different numbers for every attempt.';
+        tokenHint.style.cssText = 'margin:0 0 0.8rem 0; font-size:0.82rem; color:#666;';
+
         const controls = document.createElement('div');
         controls.style.display = 'grid';
         controls.style.gridTemplateColumns = '1fr auto';
@@ -361,6 +365,7 @@ try {
 
         typeSelect.addEventListener('change', renderAnswerFields);
         card.appendChild(questionText);
+        card.appendChild(tokenHint);
         card.appendChild(controls);
         card.appendChild(answerWrap);
         renderAnswerFields();

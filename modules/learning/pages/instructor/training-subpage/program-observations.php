@@ -208,9 +208,10 @@ $ratingLabels = [
         </section>
 
         <section class="pm-card" id="po-add-card">
-            <h2>Record an observation</h2>
+            <h2 id="po-form-heading">Record an observation</h2>
             <form id="po-add-form" data-skip>
                 <input type="hidden" name="program_id" value="<?= (int) $programId ?>" />
+                <input type="hidden" name="observation_id" id="po-observation-id" value="" />
                 <div class="pm-eval-modal-grid">
                     <label class="pm-field">
                         <span>Trainee</span>
@@ -285,7 +286,20 @@ $ratingLabels = [
                     <textarea class="pm-input" name="follow_up_action" rows="2" placeholder="Coaching, practice task, refresher, mentoring…"></textarea>
                 </label>
 
+                <div class="pm-field">
+                    <span>AI draft (optional)</span>
+                    <p class="pm-muted" style="margin:0 0 0.5rem;">Draft strengths, gaps and follow-up from this trainee&rsquo;s existing evidence. Draft only &mdash; nothing is saved or shared until you review and submit the form.</p>
+                    <input class="pm-input" type="text" id="po-ai-focus" maxlength="300" placeholder="Optional focus, e.g. lockout-tagout drill" style="margin-bottom:0.5rem;" />
+                    <button type="button" class="pm-btn pm-btn-quiet" id="po-ai-draft">
+                        <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Draft observation with AI
+                    </button>
+                    <pre id="po-ai-result" hidden style="white-space:pre-wrap; margin-top:0.75rem;"></pre>
+                </div>
+
                 <div class="ld-modal-actions">
+                    <button type="button" class="pm-btn pm-btn-quiet" id="po-cancel-edit" style="display:none;">
+                        Cancel
+                    </button>
                     <button type="submit" class="pm-btn pm-btn-primary" id="po-add-submit">
                         <i class="fas fa-eye" aria-hidden="true"></i> Save Observation
                     </button>
@@ -306,6 +320,12 @@ $ratingLabels = [
                                 <span class="pm-badge">Shared with trainee</span>
                             <?php else: ?>
                                 <span class="pm-badge is-quiet">Private</span>
+                            <?php endif; ?>
+                            <?php $poEditable = $isAdmin || (int) ($observation['trainer_id'] ?? 0) === $actorId; ?>
+                            <?php if ($poEditable): ?>
+                                <button class="pm-btn pm-btn-quiet" type="button" onclick="poEditObservation(<?= (int) $observation['id'] ?>)" title="Edit this observation">
+                                    <i class="fas fa-pen" aria-hidden="true"></i> Edit
+                                </button>
                             <?php endif; ?>
                         </p>
                         <?php if (!empty($observation['activity'])): ?>
@@ -347,10 +367,183 @@ $ratingLabels = [
         <?php endif; ?>
 
         <script>
+        var poObservations = (function () {
+            var out = {};
+            <?php foreach ($observations as $observation): ?>
+                <?php $comps = []; foreach (($observation['competencies'] ?? []) as $c) { $comps[(int) $c['skill_id']] = (string) ($c['rating'] ?? ''); } ?>
+                out[<?= (int) $observation['id'] ?>] = {
+                    id: <?= (int) $observation['id'] ?>,
+                    employee_id: <?= (int) ($observation['employee_id'] ?? 0) ?>,
+                    session_id: <?= (int) ($observation['session_id'] ?? 0) ?>,
+                    observed_at: <?= json_encode($observation['observed_at'] ?? null) ?>,
+                    activity: <?= json_encode($observation['activity'] ?? null) ?>,
+                    location: <?= json_encode($observation['location'] ?? null) ?>,
+                    strengths: <?= json_encode($observation['strengths'] ?? null) ?>,
+                    gaps: <?= json_encode($observation['gaps'] ?? null) ?>,
+                    follow_up_action: <?= json_encode($observation['follow_up_action'] ?? null) ?>,
+                    visibility: <?= json_encode($observation['visibility'] ?? 'trainer_only') ?>,
+                    competencies: <?= json_encode($comps) ?>,
+                    trainer_id: <?= (int) ($observation['trainer_id'] ?? 0) ?>
+                };
+            <?php endforeach; ?>
+            return out;
+        })();
+
+        function poEditObservation(id) {
+            var obs = poObservations[id];
+            if (!obs) return;
+            var form = document.getElementById('po-add-form');
+            var heading = document.getElementById('po-form-heading');
+            var cancel = document.getElementById('po-cancel-edit');
+            var submit = document.getElementById('po-add-submit');
+
+            form.querySelector('[name="observation_id"]').value = obs.id;
+            form.querySelector('[name="employee_id"]').value = obs.employee_id;
+            form.querySelector('[name="session_id"]').value = obs.session_id || '';
+            if (obs.observed_at) {
+                var dt = String(obs.observed_at).replace(' ', 'T').slice(0, 16);
+                form.querySelector('[name="observed_at"]').value = dt;
+            }
+            form.querySelector('[name="activity"]').value = obs.activity || '';
+            form.querySelector('[name="location"]').value = obs.location || '';
+            form.querySelector('[name="visibility"]').value = obs.visibility;
+            form.querySelector('[name="strengths"]').value = obs.strengths || '';
+            form.querySelector('[name="gaps"]').value = obs.gaps || '';
+            form.querySelector('[name="follow_up_action"]').value = obs.follow_up_action || '';
+
+            // Competency ratings.
+            var compSelects = form.querySelectorAll('[name^="competencies["]');
+            compSelects.forEach(function (sel) {
+                var skillId = sel.name.match(/\[(\d+)\]/);
+                if (skillId && obs.competencies && obs.competencies[skillId[1]] !== undefined) {
+                    sel.value = obs.competencies[skillId[1]];
+                } else {
+                    sel.value = '';
+                }
+            });
+
+            if (heading) heading.textContent = 'Edit observation';
+            if (cancel) cancel.style.display = 'inline-block';
+            if (submit) {
+                submit.innerHTML = '<i class="fas fa-save" aria-hidden="true"></i> Save changes';
+            }
+            form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function poCancelEdit() {
+            var form = document.getElementById('po-add-form');
+            var heading = document.getElementById('po-form-heading');
+            var cancel = document.getElementById('po-cancel-edit');
+            var submit = document.getElementById('po-add-submit');
+            if (!form) return;
+            form.reset();
+            form.querySelector('[name="observation_id"]').value = '';
+            form.querySelector('[name="program_id"]').value = <?= (int) $programId ?>;
+            form.querySelector('[name="observed_at"]').value = '<?= po_h(date('Y-m-d\TH:i')) ?>';
+            if (heading) heading.textContent = 'Record an observation';
+            if (cancel) cancel.style.display = 'none';
+            if (submit) {
+                submit.innerHTML = '<i class="fas fa-eye" aria-hidden="true"></i> Save Observation';
+            }
+        }
+
         (function () {
             var form = document.getElementById('po-add-form');
             if (!form) return;
             var csrfToken = window.CSRF_TOKEN || (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+
+            var aiBtn = document.getElementById('po-ai-draft');
+            if (aiBtn) {
+                aiBtn.addEventListener('click', function () {
+                    var employeeId = parseInt((form.querySelector('[name="employee_id"]') || {}).value || '0', 10);
+                    var programId = parseInt((form.querySelector('[name="program_id"]') || {}).value || '0', 10);
+                    var sessionId = parseInt((form.querySelector('[name="session_id"]') || {}).value || '0', 10);
+                    if (!employeeId || !programId) {
+                        if (window.showToast) window.showToast('Select a trainee first.', 'error');
+                        return;
+                    }
+                    var activity = ((form.querySelector('[name="activity"]') || {}).value || '').trim();
+                    var focus = ((document.getElementById('po-ai-focus') || {}).value || '').trim();
+                    var instruction = '';
+                    if (activity) instruction += 'Activity observed: ' + activity + '. ';
+                    if (focus) instruction += 'Focus on: ' + focus;
+                    instruction = instruction.trim().slice(0, 600);
+
+                    var out = document.getElementById('po-ai-result');
+                    var original = aiBtn.innerHTML;
+                    aiBtn.disabled = true;
+                    aiBtn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Drafting...';
+
+                    var payload = { action: 'observation_draft', program_id: programId, employee_id: employeeId };
+                    if (sessionId > 0) payload.session_id = sessionId;
+                    if (instruction) payload.instruction = instruction;
+
+                    fetch('pages/admin/ai-assistant/ajax/trainer-assistant.php', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'X-CSRF-Token': csrfToken
+                        },
+                        body: JSON.stringify(payload)
+                    })
+                    .then(function (response) { return response.json().then(function (data) { return { ok: response.ok, data: data }; }); })
+                    .then(function (result) {
+                        if (!result.ok || !result.data.success) {
+                            throw new Error(result.data.error || result.data.message || 'The observation draft could not be prepared.');
+                        }
+                        var reply = result.data.reply || '';
+                        out.textContent = reply;
+                        out.hidden = false;
+
+                        // Parse the headed sections and prefill the form for the
+                        // trainer to edit; never auto-save or change ratings.
+                        var normalized = reply
+                            .replace(/\r/g, '')
+                            .replace(/\*\*/g, '')
+                            .replace(/^#{1,6}\s*/gm, '');
+                        function section(label, nextLabels) {
+                            var heading = normalized.match(new RegExp('^\\s*' + label + '\\s*:?\\s*(.*)$', 'im'));
+                            if (!heading) return '';
+                            var rest = normalized.slice(heading.index + heading[0].length);
+                            var end = rest.length;
+                            nextLabels.forEach(function (other) {
+                                var match = rest.search(new RegExp('^\\s*' + other + '\\s*:?\\s*', 'im'));
+                                if (match >= 0 && match < end) end = match;
+                            });
+                            return ((heading[1] || '') + '\n' + rest.slice(0, end)).trim();
+                        }
+                        var strengths = section('Strengths', ['Gaps', 'Follow[\\s-]?up', 'Suggested competency ratings']);
+                        var gaps = section('Gaps', ['Follow[\\s-]?up', 'Suggested competency ratings']);
+                        var followUp = section('Follow[\\s-]?up', ['Suggested competency ratings']);
+
+                        if (strengths) form.querySelector('[name="strengths"]').value = strengths;
+                        if (gaps) form.querySelector('[name="gaps"]').value = gaps;
+                        if (followUp) form.querySelector('[name="follow_up_action"]').value = followUp;
+
+                        if (strengths || gaps || followUp) {
+                            if (window.showToast) window.showToast('AI draft added — review before saving.', 'success');
+                            form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }
+                    })
+                    .catch(function (error) {
+                        if (window.showToast) window.showToast(error.message, 'error');
+                        console.error('Observation AI draft failed:', error);
+                    })
+                    .finally(function () {
+                        aiBtn.disabled = false;
+                        aiBtn.innerHTML = original;
+                    });
+                });
+            }
+
+            var cancelBtn = document.getElementById('po-cancel-edit');
+            if (cancelBtn) {
+                cancelBtn.addEventListener('click', function () {
+                    poCancelEdit();
+                });
+            }
 
             form.addEventListener('submit', function (event) {
                 event.preventDefault();

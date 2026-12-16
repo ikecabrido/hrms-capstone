@@ -70,9 +70,32 @@ try {
         exit;
     }
 
+    // Employee must exist in the shared HRMS database before we can record anything.
+    $employeeStmt = $pdo->prepare('SELECT 1 FROM em_employees WHERE employee_id = :id LIMIT 1');
+    $employeeStmt->execute([':id' => $employeeId]);
+    if (!$employeeStmt->fetchColumn()) {
+        http_response_code(422);
+        echo json_encode(['success' => false, 'message' => "Employee #$employeeId was not found in this system."]);
+        exit;
+    }
+
     // 6. Look up mapped courses for this development area
     $courseMap = new CourseMap($pdo);
     $courses = $courseMap->getCoursesForDevelopmentArea($developmentArea);
+
+    // No mapping yet: acknowledge WITHOUT marking processed, so the sender
+    // can safely retry after an admin maps this development area to a course.
+    if (!$courses) {
+        $log->logCall('inbound', 'performance-management', 'receive-appraisal-data', 'success', $input);
+        echo json_encode([
+            'success' => true,
+            'message' => "No courses are mapped for development area '$developmentArea' yet.",
+            'warning' => 'no_mapped_courses',
+            'courses_found' => 0,
+            'enrolled' => 0,
+        ]);
+        exit;
+    }
 
     $enrolled = 0;
     $enrollmentResults = [];
@@ -99,7 +122,22 @@ try {
             'course_title' => $course['course_title'],
             'result' => $result,
         ];
-        if ($result['success']) $enrolled++;
+        $trailStatus = 'recommended';
+        if ($result['success']) {
+            $enrolled++;
+            $trailStatus = 'invited';
+        } else {
+            // Invite failed because an enrollment already exists: record the
+            // trail status from the actual enrollment instead of "recommended".
+            $existingEnrollment = $enrollment->getByLearnerAndCourse($employeeId, (int)$course['course_id']);
+            $existingStatus = strtolower((string) ($existingEnrollment['status'] ?? ''));
+            $trailStatus = match ($existingStatus) {
+                'completed' => 'completed',
+                'enrolled', 'in_progress' => 'enrolled',
+                'invited' => 'invited',
+                default => 'recommended',
+            };
+        }
 
         $recoStmt->execute([
             ':employee_id'         => $employeeId,
@@ -108,7 +146,7 @@ try {
             ':priority_level'      => $priority,
             ':source'              => 'appraisal',
             ':external_reference_id' => $extRefId,
-            ':status'              => $result['success'] ? 'invited' : 'recommended',
+            ':status'              => $trailStatus,
         ]);
     }
 

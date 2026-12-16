@@ -138,7 +138,7 @@ class AIAdminSettings
                 'type' => 'bool',
                 'min' => null,
                 'max' => null,
-                'help' => 'Reserved for a later phase. Keep off for the admin-only MVP.',
+                'help' => 'Lets instructors (not just admins) use the trainer AI assistant for programs they train: cohort briefs, feedback digest, session prep, draft comments and program chat. Drafts only — nothing is saved, graded, enrolled, or sent automatically. Learners never have access.',
             ],
             'allow_custom_prompt_editing' => [
                 'label' => 'Allow custom prompt editing',

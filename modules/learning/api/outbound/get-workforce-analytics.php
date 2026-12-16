@@ -30,6 +30,23 @@ try {
 
     $dateFrom = trim((string) ($_GET['date_from'] ?? ''));
     $dateTo = trim((string) ($_GET['date_to'] ?? ''));
+
+    // ── Delta-fetch support: optional `since` param for polling loops ──
+    // When provided without date_from, `since` acts as date_from so consumers
+    // can poll incrementally (?since=YYYY-MM-DD HH:MM:SS).
+    $since = null;
+    if (!empty($_GET['since'])) {
+        $sinceDt = DateTime::createFromFormat('!Y-m-d H:i:s', $_GET['since']);
+        if (!$sinceDt) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'error' => 'since must use YYYY-MM-DD HH:MM:SS']);
+            exit;
+        }
+        $since = $sinceDt;
+        if ($dateFrom === '') {
+            $dateFrom = $since->format('Y-m-d');
+        }
+    }
     foreach (['date_from' => $dateFrom, 'date_to' => $dateTo] as $name => $value) {
         if ($value !== '') {
             $date = DateTime::createFromFormat('!Y-m-d', $value);
@@ -288,7 +305,37 @@ try {
     $log = new IntegrationLog($pdo);
     $log->logCall('outbound', 'learning-development', 'get-workforce-analytics', 'success', [
         'filters' => $_GET,
+        'since' => $since ? $since->format('Y-m-d H:i:s') : null,
     ]);
+
+    // Freshness header for polling consumers
+    $fetchedAt = new DateTime();
+    header('X-Data-As-Of: ' . $fetchedAt->format('Y-m-d H:i:s'));
+    header('Cache-Control: no-cache, must-revalidate');
+
+    $payload = [
+        'total_learners'      => $totalLearners,
+        'snapshot_date'       => $riskDate ?: $skillDate,
+        'enrollment_stats'    => $enrollmentStats,
+        'total_certificates'  => $totalCerts,
+        'top_courses'         => $topCourses,
+        'skill_gap_analysis'  => $formattedGaps,
+        'skill_snapshots'     => $skillSnapshots,
+        'completion_trend'    => $trend,
+        'expiring_certificates' => $expiringCertificates,
+        'risk_summary'        => $riskSummary,
+        'knowledge_transfer'  => [
+            'total_paths'  => (int)($ktPaths['total_paths'] ?? 0),
+            'active_paths' => (int)($ktPaths['active_paths'] ?? 0),
+        ],
+        'fetched_at'          => $fetchedAt->format('Y-m-d H:i:s'),
+        'filters'             => [
+            'department_id' => $departmentId,
+            'date_from' => $dateFrom !== '' ? $dateFrom : null,
+            'date_to' => $dateTo !== '' ? $dateTo : null,
+            'since' => $since ? $since->format('Y-m-d H:i:s') : null,
+        ],
+    ];
 
     echo json_encode(['success' => true, 'data' => $payload]);
 } catch (Throwable $e) {

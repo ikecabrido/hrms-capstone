@@ -1071,12 +1071,12 @@ $aiCsrfToken = CSRF::getToken();
                     <div class="ai-form-section">
                         <div class="ai-form-section-head">
                             <span class="ai-kicker">Access</span>
-                            <h3>Admin-only MVP</h3>
+                            <h3>Who can use AI</h3>
                         </div>
                         <div class="ai-form-grid">
                             <label class="ai-field ai-field--check">
-                                <input type="checkbox" name="allow_trainer_access" value="1" <?= !empty($aiSettings['allow_trainer_access']) ? 'checked' : '' ?> disabled>
-                                <span>Allow trainer access (reserved)</span>
+                                <input type="checkbox" name="allow_trainer_access" value="1" <?= !empty($aiSettings['allow_trainer_access']) ? 'checked' : '' ?>>
+                                <span>Allow trainer access to the trainer AI assistant</span>
                             </label>
                             <label class="ai-field ai-field--check">
                                 <input type="checkbox" name="allow_custom_prompt_editing" value="1" <?= !empty($aiSettings['allow_custom_prompt_editing']) ? 'checked' : '' ?> disabled>

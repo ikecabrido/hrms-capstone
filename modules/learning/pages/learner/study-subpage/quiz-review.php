@@ -1,6 +1,7 @@
 <?php
 include_once __DIR__ . '/../../../classes/Employee.php';
 require_once dirname(__DIR__, 3) . '/classes/enrollment.php';
+require_once dirname(__DIR__, 3) . '/classes/quizsession.php';
 require_once dirname(__DIR__, 5) . '/database/db.php';
 
 $employeeClass = new Employee();
@@ -67,39 +68,65 @@ try {
             $qRow = $qStmt->fetch(PDO::FETCH_ASSOC);
             if (!$qRow) continue;
 
+            $params = is_array($qo['params'] ?? null) ? $qo['params'] : null;
             $options = [];
             foreach (($qo['option_order'] ?? []) as $optId) {
                 $oStmt = $pdo->prepare("SELECT id, option_text FROM ld_quiz_question_option WHERE id = :id AND question_id = :qid LIMIT 1");
                 $oStmt->execute([':id' => (int) $optId, ':qid' => $qId]);
                 $oRow = $oStmt->fetch(PDO::FETCH_ASSOC);
-                if ($oRow) $options[] = $oRow;
+                if ($oRow) {
+                    $oRow['option_text'] = QuizSession::renderParameterizedText((string) $oRow['option_text'], $params);
+                    $options[] = $oRow;
+                }
             }
 
             $questions[] = [
                 'id' => $qId,
-                'question_text' => $qRow['question_text'],
+                'question_text' => QuizSession::renderParameterizedText((string) $qRow['question_text'], $params),
                 'question_type' => $qRow['question_type'],
                 'options' => $options,
             ];
         }
 
+        $gradeColsAvailable = false;
+        try {
+            $colStmt = $pdo->prepare(
+                "SELECT 1 FROM information_schema.COLUMNS
+                  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ld_quiz_session_answer' AND COLUMN_NAME = 'text_answer' LIMIT 1"
+            );
+            $colStmt->execute();
+            $gradeColsAvailable = (bool) $colStmt->fetchColumn();
+        } catch (Throwable $e) {
+            $gradeColsAvailable = false;
+        }
+        $gradeSelect = $gradeColsAvailable ? ', qsa.text_answer, qsa.grade_pct, qsa.grader_comment' : '';
+
         $ansStmt = $pdo->prepare("
             SELECT qsa.question_id, qsa.selected_option_id, qpo.option_text AS selected_text,
-                   qpo.id AS correct_option_id,
+                   qpo.id AS correct_option_id, qq.question_type,
                    (SELECT qqpo2.option_text FROM ld_quiz_question_option qqpo2 WHERE qqpo2.question_id = qsa.question_id AND qqpo2.is_correct = 1 LIMIT 1) AS correct_text
+                   $gradeSelect
             FROM ld_quiz_session_answer qsa
             LEFT JOIN ld_quiz_question_option qpo ON qpo.id = qsa.selected_option_id
+            JOIN ld_quiz_question qq ON qq.id = qsa.question_id
             WHERE qsa.quiz_session_id = :sid
         ");
         $ansStmt->execute([':sid' => $sessionId]);
         $ansRows = $ansStmt->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($ansRows as $ar) {
+            $isTextQuestion = in_array($ar['question_type'] ?? '', ['short_answer', 'long_answer'], true);
+            $gradePct = isset($ar['grade_pct']) && $ar['grade_pct'] !== null ? (float) $ar['grade_pct'] : null;
             $answers[(int) $ar['question_id']] = [
                 'selected_option_id' => $ar['selected_option_id'] !== null ? (int) $ar['selected_option_id'] : null,
                 'selected_text' => $ar['selected_text'] ?? 'Not answered',
                 'correct_text' => $ar['correct_text'] ?? '',
-                'is_correct' => $ar['selected_text'] === $ar['correct_text'] && $ar['selected_text'] !== null,
+                'is_correct' => $isTextQuestion
+                    ? ($gradePct !== null && $gradePct >= 50)
+                    : ($ar['selected_text'] === $ar['correct_text'] && $ar['selected_text'] !== null),
+                'text_answer' => $ar['text_answer'] ?? null,
+                'grade_pct' => $gradePct,
+                'grader_comment' => $ar['grader_comment'] ?? null,
             ];
         }
 
@@ -120,6 +147,7 @@ if (!$session || !$quiz) {
 }
 $correctCount = count(array_filter($answers, fn($a) => $a['is_correct']));
 $totalCount = count($answers);
+$isPendingReview = ($session['status'] ?? '') === 'pending_review';
 ?>
 
 <div class="module-content">
@@ -135,10 +163,13 @@ $totalCount = count($answers);
 
     <!-- Score Card -->
     <div class="mode-card" style="max-width:700px; margin:0 auto 1.5rem; text-align:center; padding:2.5rem;">
-        <div style="width:100px; height:100px; border-radius:50%; background:<?= $passed ? '#d4edda' : '#f8d7da' ?>; color:<?= $passed ? '#155724' : '#721c24' ?>; display:flex; align-items:center; justify-content:center; margin:0 auto 1.5rem; border:4px solid <?= $passed ? '#28a745' : '#dc3545' ?>;">
-            <i class="fas <?= $passed ? 'fa-check' : 'fa-times' ?>" style="font-size:2.5rem;"></i>
+        <div style="width:100px; height:100px; border-radius:50%; background:<?= $isPendingReview ? '#fff3cd' : ($passed ? '#d4edda' : '#f8d7da') ?>; color:<?= $isPendingReview ? '#856404' : ($passed ? '#155724' : '#721c24') ?>; display:flex; align-items:center; justify-content:center; margin:0 auto 1.5rem; border:4px solid <?= $isPendingReview ? '#ffc107' : ($passed ? '#28a745' : '#dc3545') ?>;">
+            <i class="fas <?= $isPendingReview ? 'fa-hourglass-half' : ($passed ? 'fa-check' : 'fa-times') ?>" style="font-size:2.5rem;"></i>
         </div>
-        <h1 style="margin:0 0 0.5rem 0; font-size:2rem;"><?= $passed ? 'Passed!' : 'Not Passed' ?></h1>
+        <h1 style="margin:0 0 0.5rem 0; font-size:2rem;"><?= $isPendingReview ? 'Awaiting Trainer Grading' : ($passed ? 'Passed!' : 'Not Passed') ?></h1>
+        <?php if ($isPendingReview): ?>
+            <p style="color:#666; margin:0 0 1.5rem 0;">Your written answers are being graded by your trainer. Your final score will appear here once grading is complete.</p>
+        <?php endif; ?>
         <p style="color:#666; margin:0 0 1.5rem 0;"><?= htmlspecialchars($quiz['title']) ?></p>
 
         <div style="display:flex; justify-content:center; gap:2rem; flex-wrap:wrap;">
@@ -171,9 +202,15 @@ $totalCount = count($answers);
                     </div>
                     <p style="font-weight:600; margin:0 0 0.75rem 0;"><?= htmlspecialchars($question['question_text']) ?></p>
                     <div style="padding:0.5rem 0.75rem; background:rgba(32,0,130,0.04); border-radius:6px; font-size:0.9rem; margin-bottom:0.3rem;">
-                        <strong>Your answer:</strong> <?= htmlspecialchars($ans['selected_text'] ?? 'Not answered') ?>
+                        <strong>Your answer:</strong> <?= htmlspecialchars(!empty($ans['text_answer']) ? $ans['text_answer'] : ($ans['selected_text'] ?? 'Not answered')) ?>
                     </div>
-                    <?php if (!$ans['is_correct'] && !empty($ans['correct_text'])): ?>
+                    <?php if (($ans['grade_pct'] ?? null) !== null): ?>
+                        <div style="padding:0.5rem 0.75rem; background:rgba(32,0,130,0.04); border-radius:6px; font-size:0.9rem; margin-bottom:0.3rem;">
+                            <strong>Trainer grade:</strong> <?= htmlspecialchars(rtrim(rtrim(number_format((float) $ans['grade_pct'], 2, '.', ''), '0'), '.')) ?>%
+                            <?php if (!empty($ans['grader_comment'])): ?> — <?= htmlspecialchars($ans['grader_comment']) ?><?php endif; ?>
+                        </div>
+                    <?php endif; ?>
+                    <?php if (!$ans['is_correct'] && !empty($ans['correct_text']) && empty($ans['text_answer'])): ?>
                         <div style="padding:0.5rem 0.75rem; background:rgba(40,167,69,0.08); border-radius:6px; font-size:0.9rem;">
                             <strong>Correct answer:</strong> <?= htmlspecialchars($ans['correct_text']) ?>
                         </div>

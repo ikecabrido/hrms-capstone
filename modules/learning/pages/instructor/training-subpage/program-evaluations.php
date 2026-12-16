@@ -1,6 +1,7 @@
 <?php
 require_once dirname(__DIR__, 3) . '/classes/program.php';
 require_once dirname(__DIR__, 3) . '/classes/ProfileLink.php';
+require_once dirname(__DIR__, 3) . '/classes/trainingobservation.php';
 require_once dirname(__DIR__, 5) . '/database/db.php';
 
 function pe_h($value): string
@@ -67,6 +68,7 @@ $participants = [];
 $summary = ['total' => 0, 'assessed' => 0, 'passed' => 0, 'failed' => 0, 'pending' => 0, 'average_score' => null];
 $courses = [];
 $trainers = [];
+$observationCounts = [];
 $allowed = true;
 $loadError = '';
 
@@ -87,6 +89,14 @@ try {
                 $summary = $programService->getAssessmentSummary($programId);
                 $courses = $programService->getCourses($programId);
                 $trainers = $programService->getTrainers($programId);
+                try {
+                    $observationService = new TrainingObservation($pdo);
+                    if ($observationService->schemaReady()) {
+                        $observationCounts = $observationService->participantCounts($programId);
+                    }
+                } catch (Throwable $observationError) {
+                    $observationCounts = [];
+                }
             }
         }
     }
@@ -289,6 +299,7 @@ $avg = $summary['average_score'] !== null ? number_format((float) $summary['aver
                                 $evaluatorUrl = LearningProfileLink::url((int) ($participant['trainer_id'] ?? 0), 'instructor');
                                 $attendance = strtolower((string) ($participant['attendance'] ?? ''));
                                 $attendanceLabel = $attendance !== '' ? ucfirst($attendance) : '—';
+                                $observationCount = (int) ($observationCounts[(int) $participant['employee_id']]['count'] ?? 0);
                                 $assessmentPayload = [
                                     'program_id' => (int) $programId,
                                     'employee_id' => (int) $participant['employee_id'],
@@ -301,6 +312,7 @@ $avg = $summary['average_score'] !== null ? number_format((float) $summary['aver
                                     'feedback' => (string) ($participant['feedback'] ?? ''),
                                     'recommendations' => (string) ($participant['recommendations'] ?? ''),
                                     'status' => strtolower((string) ($participant['assessment_status'] ?? 'completed')),
+                                    'observation_count' => $observationCount,
                                 ];
                                 ?>
                                 <tr>
@@ -310,6 +322,7 @@ $avg = $summary['average_score'] !== null ? number_format((float) $summary['aver
                                             <span>
                                                 <a class="pm-person-name" href="<?= pm_h($profileUrl) ?>"><?= pe_h($participant['full_name']) ?></a>
                                                 <small><?= pe_h(trim(($participant['position_name'] ?? '') . (($participant['department_name'] ?? '') !== '' ? ' · ' . $participant['department_name'] : ''), ' ·')) ?></small>
+                                                <small><?= $observationCount ?> observation<?= $observationCount === 1 ? '' : 's' ?> recorded</small>
                                             </span>
                                         </div>
                                     </td>
@@ -355,7 +368,17 @@ $avg = $summary['average_score'] !== null ? number_format((float) $summary['aver
         <button type="button" class="pm-btn pm-btn-quiet" id="pm-ai-brief-btn" data-program-id="<?= (int) $programId ?>">
             <i class="fas fa-list-check" aria-hidden="true"></i> Prepare cohort brief
         </button>
+        <button type="button" class="pm-btn pm-btn-quiet" id="pm-ai-prep-btn" data-program-id="<?= (int) $programId ?>">
+            <i class="fas fa-calendar-check" aria-hidden="true"></i> Prepare next session
+        </button>
         <pre id="pm-ai-result" hidden style="white-space:pre-wrap; margin-top:1rem;"></pre>
+        <div style="display:flex; gap:0.6rem; margin-top:1rem; flex-wrap:wrap;">
+            <input type="text" class="pm-input" id="pm-ai-chat-input" placeholder="Ask about this cohort… (e.g. Who needs follow-up before Friday?)" maxlength="1200" style="flex:1 1 320px;" />
+            <button type="button" class="pm-btn pm-btn-primary" id="pm-ai-chat-send" data-program-id="<?= (int) $programId ?>">
+                <i class="fas fa-paper-plane" aria-hidden="true"></i> Ask AI
+            </button>
+        </div>
+        <pre id="pm-ai-chat-result" hidden style="white-space:pre-wrap; margin-top:0.75rem;"></pre>
     </section>
     <div id="pm-eval-modal" class="modal-overlay ld-modal-scrim" role="dialog" aria-modal="true" aria-labelledby="pm-eval-title" style="display:none;">
         <div class="ld-modal-panel pm-modal-panel pm-eval-modal-panel">
@@ -432,6 +455,7 @@ $avg = $summary['average_score'] !== null ? number_format((float) $summary['aver
                         </label>
                     </div>
 
+                    <p class="pm-muted" id="pm-eval-observation-hint" hidden></p>
                     <label class="pm-field">
                         <span>Feedback</span>
                         <textarea class="pm-input" name="feedback" id="pm-eval-feedback" rows="4" placeholder="What did the trainee do well? What needs follow-up?"></textarea>
@@ -479,6 +503,14 @@ $avg = $summary['average_score'] !== null ? number_format((float) $summary['aver
         document.getElementById('pm-eval-recommendations').value = data.recommendations || '';
         document.getElementById('pm-eval-title').textContent = 'Evaluate ' + (data.full_name || 'trainee');
         document.getElementById('pm-eval-subtitle').textContent = 'Record attendance, scores and feedback for this program run.';
+        var obsHint = document.getElementById('pm-eval-observation-hint');
+        if (obsHint) {
+            var obsCount = parseInt(data.observation_count || '0', 10);
+            obsHint.textContent = obsCount > 0
+                ? obsCount + ' observation' + (obsCount === 1 ? '' : 's') + ' recorded — use the AI draft to build feedback from them.'
+                : 'No observations recorded for this trainee yet.';
+            obsHint.hidden = false;
+        }
         modal.style.display = 'flex';
     }
 
@@ -586,6 +618,60 @@ $avg = $summary['average_score'] !== null ? number_format((float) $summary['aver
                     briefBtn.disabled = false;
                     briefBtn.innerHTML = original;
                 });
+        });
+    }
+
+    var prepBtn = document.getElementById('pm-ai-prep-btn');
+    if (prepBtn) {
+        prepBtn.addEventListener('click', function () {
+            var out = document.getElementById('pm-ai-result');
+            var original = prepBtn.innerHTML;
+            prepBtn.disabled = true;
+            prepBtn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Preparing session plan...';
+            callTrainerAi({ action: 'session_prep', program_id: parseInt(prepBtn.dataset.programId || '0', 10) })
+                .then(function (reply) {
+                    out.textContent = reply;
+                    out.hidden = false;
+                })
+                .catch(function (error) {
+                    if (window.showToast) window.showToast(error.message, 'error');
+                })
+                .finally(function () {
+                    prepBtn.disabled = false;
+                    prepBtn.innerHTML = original;
+                });
+        });
+    }
+
+    var chatHistory = [];
+    var chatSendBtn = document.getElementById('pm-ai-chat-send');
+    var chatInput = document.getElementById('pm-ai-chat-input');
+    if (chatSendBtn && chatInput) {
+        function sendChat() {
+            var question = chatInput.value.trim();
+            if (!question) return;
+            var out = document.getElementById('pm-ai-chat-result');
+            chatSendBtn.disabled = true;
+            callTrainerAi({
+                action: 'trainer_chat',
+                program_id: parseInt(chatSendBtn.dataset.programId || '0', 10),
+                question: question,
+                history: chatHistory.slice(-8)
+            }).then(function (reply) {
+                chatHistory.push({ role: 'user', content: question });
+                chatHistory.push({ role: 'assistant', content: reply });
+                out.textContent = reply;
+                out.hidden = false;
+                chatInput.value = '';
+            }).catch(function (error) {
+                if (window.showToast) window.showToast(error.message, 'error');
+            }).finally(function () {
+                chatSendBtn.disabled = false;
+            });
+        }
+        chatSendBtn.addEventListener('click', sendChat);
+        chatInput.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter') { event.preventDefault(); sendChat(); }
         });
     }
 

@@ -13,6 +13,20 @@ require_once dirname(__FILE__, 3) . '/classes/apiauth.php';
 require_once dirname(__FILE__, 3) . '/classes/integrationlog.php';
 require_once dirname(__FILE__, 5) . '/database/db.php';
 
+// ── Delta-fetch support: optional `since` param for polling loops ──
+// Consumers can pass ?since=YYYY-MM-DD HH:MM:SS to receive only rows
+// changed after that timestamp, enabling incremental refresh without
+// re-fetching the full dataset on every poll.
+$since = null;
+if (!empty($_GET['since'])) {
+    $since = DateTime::createFromFormat('!Y-m-d H:i:s', $_GET['since']);
+    if (!$since) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'since must use YYYY-MM-DD HH:MM:SS']);
+        exit;
+    }
+}
+
 try {
     $db = new Database();
     $pdo = $db->getConnection();
@@ -23,6 +37,11 @@ try {
     // 2. Query enrollment + completion data
     $where = "WHERE 1=1";
     $params = [];
+
+    if ($since !== null) {
+        $where .= " AND e.enrolled_at >= :since";
+        $params[':since'] = $since->format('Y-m-d H:i:s');
+    }
 
     if (!empty($_GET['learner_id'])) {
         $where .= " AND e.learner_id = :lid";
@@ -51,7 +70,16 @@ try {
             e.completed_at AS end_date,
             COALESCE(cert.verification_code, NULL) AS certificate_code,
             CASE WHEN cert.id IS NOT NULL THEN 'Issued' ELSE 'Not Issued' END AS certificate_status,
-            COALESCE(avg_score.avg_score, 0) AS final_score
+            COALESCE(avg_score.avg_score, 0) AS final_score,
+            (SELECT tr.status FROM ld_training_recommendation tr
+              WHERE tr.employee_id = e.learner_id AND tr.course_id = e.course_id
+              ORDER BY tr.id DESC LIMIT 1) AS recommendation_status,
+            (SELECT tr.source FROM ld_training_recommendation tr
+              WHERE tr.employee_id = e.learner_id AND tr.course_id = e.course_id
+              ORDER BY tr.id DESC LIMIT 1) AS recommendation_source,
+            (SELECT tr.external_reference_id FROM ld_training_recommendation tr
+              WHERE tr.employee_id = e.learner_id AND tr.course_id = e.course_id
+              ORDER BY tr.id DESC LIMIT 1) AS recommendation_external_reference_id
         FROM ld_enrollment e
         /*
          * Certificates correlate to the enrollment that produced them (issuance is
@@ -86,19 +114,34 @@ try {
             'completion_percentage' => $row['ld_status'] === 'completed' ? 100.00 : ($row['ld_status'] === 'in_progress' ? 50.00 : 0.00),
             'final_score'       => (float)$row['final_score'],
             'certificate_status' => $row['certificate_status'],
+            'recommendation_status' => $row['recommendation_status'] ?? null,
+            'recommendation_source' => $row['recommendation_source'] ?? null,
+            'recommendation_external_reference_id' => $row['recommendation_external_reference_id'] ?? null,
             'assigned_date'     => $row['assigned_date'],
             'end_date'          => $row['end_date'],
         ];
     }, $rows);
 
-    // 4. Log
+    // 4. Freshness header for polling consumers (X-Data-As-Of)
+    $fetchedAt = new DateTime();
+    header('X-Data-As-Of: ' . $fetchedAt->format('Y-m-d H:i:s'));
+    header('Cache-Control: no-cache, must-revalidate');
+
+    // 5. Log
     $log = new IntegrationLog($pdo);
     $log->logCall('outbound', 'learning-development', 'get-training-completion', 'success', [
         'count' => count($formatted),
         'filters' => $_GET,
+        'since' => $since ? $since->format('Y-m-d H:i:s') : null,
     ]);
 
-    echo json_encode(['success' => true, 'data' => $formatted, 'count' => count($formatted)]);
+    echo json_encode([
+        'success' => true,
+        'data' => $formatted,
+        'count' => count($formatted),
+        'fetched_at' => $fetchedAt->format('Y-m-d H:i:s'),
+        'filters' => ['since' => $since ? $since->format('Y-m-d H:i:s') : null],
+    ]);
 } catch (Exception $e) {
     http_response_code(500);
     $payload = ['success' => false, 'error' => $e->getMessage()];

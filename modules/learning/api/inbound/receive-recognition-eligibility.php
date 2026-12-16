@@ -66,9 +66,32 @@ try {
         exit;
     }
 
+    // Receiver must exist in the shared HRMS database before we record anything.
+    $employeeStmt = $pdo->prepare('SELECT 1 FROM em_employees WHERE employee_id = :id LIMIT 1');
+    $employeeStmt->execute([':id' => $receiverId]);
+    if (!$employeeStmt->fetchColumn()) {
+        http_response_code(422);
+        echo json_encode(['success' => false, 'message' => "Employee #$receiverId was not found in this system."]);
+        exit;
+    }
+
     // Look up mapped courses for this recognition category
     $courseMap = new CourseMap($pdo);
     $courses = $courseMap->getCoursesForRecognitionCategory($category);
+
+    // No mapping yet: acknowledge WITHOUT marking processed, so the sender
+    // can safely retry after an admin maps this category to a course.
+    if (!$courses) {
+        $log->logCall('inbound', 'employee-engagement', 'receive-recognition-eligibility', 'success', $input);
+        echo json_encode([
+            'success' => true,
+            'message' => "No courses are mapped for recognition category '$category' yet.",
+            'warning' => 'no_mapped_courses',
+            'courses_found' => 0,
+            'enrolled' => 0,
+        ]);
+        exit;
+    }
 
     $enrolled = 0;
     $enrollmentResults = [];
@@ -90,15 +113,26 @@ try {
             'course_title' => $course['course_title'],
             'result' => $result,
         ];
-        if ($result['success']) $enrolled++;
+        $redeemed = false;
+        if ($result['success']) {
+            $enrolled++;
+            $redeemed = true;
+        } else {
+            // Invite failed because an enrollment already exists: the reward
+            // course is already accessible, so count it as redeemed.
+            $existingEnrollment = $enrollment->getByLearnerAndCourse($receiverId, (int)$course['course_id']);
+            if ($existingEnrollment && ($existingEnrollment['status'] ?? '') !== 'withdrawn') {
+                $redeemed = true;
+            }
+        }
 
         $unlockStmt->execute([
             ':learner_id'           => $receiverId,
             ':course_id'            => (int)$course['course_id'],
             ':recognition_category' => $category,
             ':external_reference_id'=> $extRefId,
-            ':status'               => $result['success'] ? 'redeemed' : 'unlocked',
-            ':redeemed_at'          => $result['success'] ? date('Y-m-d H:i:s') : null,
+            ':status'               => $redeemed ? 'redeemed' : 'unlocked',
+            ':redeemed_at'          => $redeemed ? date('Y-m-d H:i:s') : null,
         ]);
     }
 

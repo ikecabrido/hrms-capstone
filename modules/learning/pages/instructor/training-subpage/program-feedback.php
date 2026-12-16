@@ -161,6 +161,16 @@ $minGroup = ProgramFeedback::MIN_GROUP;
             </p>
         </section>
 
+        <section class="pm-card">
+            <h2><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> AI feedback digest</h2>
+            <p>Summarize what trainees valued and what to improve next run. Draft only — nothing is saved or sent.
+               Instructors need the &ldquo;Allow trainer access&rdquo; AI setting enabled by an administrator.</p>
+            <button type="button" class="pm-btn pm-btn-quiet" id="pfb-ai-digest-btn" data-program-id="<?= (int) $programId ?>">
+                <i class="fas fa-comments" aria-hidden="true"></i> Summarize feedback with AI
+            </button>
+            <pre id="pfb-ai-result" hidden style="white-space:pre-wrap; margin-top:1rem;"></pre>
+        </section>
+
         <section class="pm-grid">
             <div class="pm-card">
                 <h3>Overall satisfaction</h3>
@@ -239,5 +249,37 @@ $minGroup = ProgramFeedback::MIN_GROUP;
                 <?php endforeach; ?>
             <?php endif; ?>
         </section>
+
+        <script>
+        (function () {
+            var btn = document.getElementById('pfb-ai-digest-btn');
+            if (!btn) return;
+            var csrfToken = window.CSRF_TOKEN || (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+            btn.addEventListener('click', function () {
+                var out = document.getElementById('pfb-ai-result');
+                var original = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Summarizing...';
+                fetch('pages/admin/ai-assistant/ajax/trainer-assistant.php', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-Token': csrfToken },
+                    body: JSON.stringify({ action: 'feedback_digest', program_id: parseInt(btn.dataset.programId || '0', 10) })
+                }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+                  .then(function (result) {
+                      if (!result.ok || !result.data.success) throw new Error(result.data.error || result.data.message || 'The digest could not be prepared.');
+                      out.textContent = result.data.reply || '';
+                      out.hidden = false;
+                  })
+                  .catch(function (error) {
+                      if (window.showToast) window.showToast(error.message, 'error');
+                  })
+                  .finally(function () {
+                      btn.disabled = false;
+                      btn.innerHTML = original;
+                  });
+            });
+        })();
+        </script>
     <?php endif; ?>
 </div>

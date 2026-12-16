@@ -25,6 +25,7 @@ try {
     $selectedOptionId = isset($_POST['selected_option_id']) && $_POST['selected_option_id'] !== ''
         ? (int) $_POST['selected_option_id']
         : null;
+    $textAnswer = isset($_POST['text_answer']) ? (string) $_POST['text_answer'] : null;
 
     if ($sessionId <= 0 || $questionId <= 0) {
         http_response_code(422);
@@ -36,7 +37,7 @@ try {
     $pdo = $database->getConnection();
     $quizSession = new QuizSession($pdo);
 
-    $result = $quizSession->saveAnswer($sessionId, $learnerId, $questionId, $selectedOptionId);
+    $result = $quizSession->saveAnswer($sessionId, $learnerId, $questionId, $selectedOptionId, $textAnswer);
 
     if (!empty($result['success'])) {
         echo json_encode($result);

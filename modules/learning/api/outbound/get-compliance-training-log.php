@@ -13,6 +13,17 @@ require_once dirname(__FILE__, 3) . '/classes/apiauth.php';
 require_once dirname(__FILE__, 3) . '/classes/integrationlog.php';
 require_once dirname(__FILE__, 5) . '/database/db.php';
 
+// ── Delta-fetch support: optional `since` param for polling loops ──
+$since = null;
+if (!empty($_GET['since'])) {
+    $since = DateTime::createFromFormat('!Y-m-d H:i:s', $_GET['since']);
+    if (!$since) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'since must use YYYY-MM-DD HH:MM:SS']);
+        exit;
+    }
+}
+
 try {
     $db = new Database();
     $pdo = $db->getConnection();
@@ -22,6 +33,11 @@ try {
     // Compliance courses = flagged is_compliance_required, with category-string fallback for legacy rows
     $where = "WHERE (c.is_compliance_required = 1 OR c.category IN ('Compliance','compliance','Safety'))";
     $params = [];
+
+    if ($since !== null) {
+        $where .= " AND e.enrolled_at >= :since";
+        $params[':since'] = $since->format('Y-m-d H:i:s');
+    }
 
     if (!empty($_GET['employee_id'])) {
         $where .= " AND e.learner_id = :eid";
@@ -72,9 +88,15 @@ try {
     $log->logCall('outbound', 'learning-development', 'get-compliance-training-log', 'success', [
         'count' => count($formatted),
         'filters' => $_GET,
+        'since' => $since ? $since->format('Y-m-d H:i:s') : null,
     ]);
 
-    echo json_encode(['success' => true, 'data' => $formatted, 'count' => count($formatted)]);
+    // Freshness header for polling consumers
+    $fetchedAt = new DateTime();
+    header('X-Data-As-Of: ' . $fetchedAt->format('Y-m-d H:i:s'));
+    header('Cache-Control: no-cache, must-revalidate');
+
+    echo json_encode(['success' => true, 'data' => $formatted, 'count' => count($formatted), 'fetched_at' => $fetchedAt->format('Y-m-d H:i:s'), 'filters' => ['since' => $since ? $since->format('Y-m-d H:i:s') : null]]);
 } catch (Exception $e) {
     http_response_code(500);
     if (isset($pdo) && isset($log)) {

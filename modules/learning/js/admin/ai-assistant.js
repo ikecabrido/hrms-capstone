@@ -2044,6 +2044,14 @@
                 var costMode = settingsForm.querySelector('select[name="model_cost_mode"]');
                 var initialCostMode = costMode ? costMode.value : '';
                 var formData = new FormData(settingsForm);
+                // Unchecked checkboxes are omitted by FormData; send explicit
+                // 0/1 so bool settings can also be turned OFF again.
+                ['allow_trainer_access', 'allow_custom_prompt_editing'].forEach(function (name) {
+                    var box = settingsForm.querySelector('input[name="' + name + '"]');
+                    if (box) {
+                        formData.set(name, box.checked ? '1' : '0');
+                    }
+                });
 
                 if (submit) {
                     submit.disabled = true;

@@ -15,6 +15,17 @@ require_once dirname(__FILE__, 3) . '/classes/apiauth.php';
 require_once dirname(__FILE__, 3) . '/classes/integrationlog.php';
 require_once dirname(__FILE__, 5) . '/database/db.php';
 
+// ── Delta-fetch support: optional `since` param for polling loops ──
+$since = null;
+if (!empty($_GET['since'])) {
+    $since = DateTime::createFromFormat('!Y-m-d H:i:s', $_GET['since']);
+    if (!$since) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'since must use YYYY-MM-DD HH:MM:SS']);
+        exit;
+    }
+}
+
 try {
     $db = new Database();
     $pdo = $db->getConnection();
@@ -23,6 +34,11 @@ try {
 
     $where = "WHERE 1=1";
     $params = [];
+
+    if ($since !== null) {
+        $where .= " AND vc.scheduled_at >= :since";
+        $params[':since'] = $since->format('Y-m-d H:i:s');
+    }
 
     if (!empty($_GET['employee_id'])) {
         $where .= " AND ca.learner_id = :eid";
@@ -81,7 +97,13 @@ try {
     $log->logCall('outbound', 'learning-development', 'get-attendance-data', 'success', [
         'count' => count($formatted),
         'filters' => $_GET,
+        'since' => $since ? $since->format('Y-m-d H:i:s') : null,
     ]);
+
+    // Freshness header for polling consumers
+    $fetchedAt = new DateTime();
+    header('X-Data-As-Of: ' . $fetchedAt->format('Y-m-d H:i:s'));
+    header('Cache-Control: no-cache, must-revalidate');
 
     echo json_encode([
         'success' => true,
@@ -90,6 +112,8 @@ try {
         'note' => count($formatted) === 0
             ? 'No attendance records found. Conference attendance tracking may not be active yet.'
             : null,
+        'fetched_at' => $fetchedAt->format('Y-m-d H:i:s'),
+        'filters' => ['since' => $since ? $since->format('Y-m-d H:i:s') : null],
     ]);
 } catch (Exception $e) {
     http_response_code(500);

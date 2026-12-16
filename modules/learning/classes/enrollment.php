@@ -1,6 +1,7 @@
 <?php
 
 include_once __DIR__ . '/../../../database/db.php';
+include_once __DIR__ . '/user.php';
 
 class Enrollment
 {
@@ -84,8 +85,29 @@ class Enrollment
 
         $enrollmentId = (int) $this->conn->lastInsertId();
 
-        // Notification dispatch belongs to Notification.php — left as a hook here.
-        // e.g. (new Notification($this->conn))->send($learnerId, 'invitation', ...);
+        // Notify the learner (best-effort: never fail the invite on this).
+        try {
+            $courseTitle = '';
+            try {
+                $titleStmt = $this->conn->prepare('SELECT title FROM ld_course WHERE id = :id LIMIT 1');
+                $titleStmt->execute([':id' => $courseId]);
+                $courseTitle = (string) ($titleStmt->fetchColumn() ?: '');
+            } catch (Throwable $e) {
+                $courseTitle = '';
+            }
+            (new User($this->conn))->createNotification([
+                'user_id' => $learnerId,
+                'type' => 'enrollment_invited',
+                'title' => 'New course invitation',
+                'message' => $courseTitle !== ''
+                    ? 'You have been invited to "' . $courseTitle . '". Open your learning dashboard to accept or decline.'
+                    : 'You have a new course invitation. Open your learning dashboard to accept or decline.',
+                'reference_type' => 'course',
+                'reference_id' => $courseId,
+            ]);
+        } catch (Throwable $notifyError) {
+            error_log('Enrollment::invite notification failed: ' . $notifyError->getMessage());
+        }
 
         return [
             'success' => true,
@@ -117,6 +139,20 @@ class Enrollment
             "UPDATE ld_enrollment SET status = 'enrolled', enrolled_at = NOW() WHERE id = :id"
         );
         $stmt->execute([':id' => $enrollmentId]);
+
+        // Keep Performance recommendation trail in sync (best-effort).
+        try {
+            $syncStmt = $this->conn->prepare(
+                "UPDATE ld_training_recommendation SET status = 'enrolled'
+                  WHERE employee_id = :learner_id AND course_id = :course_id AND status = 'invited'"
+            );
+            $syncStmt->execute([
+                ':learner_id' => $learnerId,
+                ':course_id' => (int) $enrollment['course_id'],
+            ]);
+        } catch (Throwable $syncError) {
+            error_log('Enrollment::acceptInvitation recommendation sync failed: ' . $syncError->getMessage());
+        }
 
         return ['success' => true, 'message' => 'Invitation accepted. You are now enrolled.'];
     }
