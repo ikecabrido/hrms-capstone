@@ -116,6 +116,33 @@ try {
                         <span>Only row insert statements are accepted. Duplicate keys or any other error roll back the entire data import.</span>
                     </p>
                 </section>
+
+                <section class="ldx-card">
+                    <h2 class="ldx-card-head"><span class="ldx-step-number">3</span><i class="fas fa-copy" aria-hidden="true"></i> Import tables (full backup)</h2>
+                    <p class="ldx-text">Restore an entire backup in one action: table structure is applied first, then row data is loaded. Use a <strong>Full backup</strong> export file.</p>
+                    <form id="ld-tables-import-form" class="ldx-form" data-skip enctype="multipart/form-data">
+                        <label class="ldx-label" for="ld-tables-import-file">Full backup SQL file</label>
+                        <input id="ld-tables-import-file" type="file" name="sql_file" accept=".sql,application/sql" required>
+                        <label class="ldx-confirm" for="ld-tables-confirm">
+                            <input id="ld-tables-confirm" type="checkbox" name="confirm" value="1">
+                            <span>Confirm destructive changes. Dropped or rewritten tables cannot be recovered here.</span>
+                        </label>
+                        <div class="ldx-actions">
+                            <button type="submit" value="validate" class="ldx-btn ghost">
+                                <i class="fas fa-circle-check" aria-hidden="true"></i> Validate file
+                            </button>
+                            <button type="submit" value="import" class="ldx-btn danger">
+                                <i class="fas fa-database" aria-hidden="true"></i> Import tables
+                            </button>
+                        </div>
+                        <p id="ld-tables-import-status" class="ldx-status" role="status" aria-live="polite"></p>
+                        <ul id="ld-tables-import-log" class="ldx-log" hidden></ul>
+                    </form>
+                    <p class="ldx-note">
+                        <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+                        <span>Structure changes take effect immediately and cannot be rolled back. Download a full backup before applying destructive changes.</span>
+                    </p>
+                </section>
             </div>
         </div>
     </main>
@@ -157,6 +184,123 @@ try {
         })
         .catch(function(error) {
             status.textContent = error.message || 'Unable to process this file.';
+            status.classList.add('is-error');
+            if (window.showToast) window.showToast(status.textContent, 'error');
+        })
+        .finally(function() {
+            buttons.forEach(function(button) { button.disabled = false; });
+        });
+    });
+})();
+</script>
+
+<script>
+(function() {
+    var form = document.getElementById('ld-tables-import-form');
+    if (!form) return;
+
+    var status = document.getElementById('ld-tables-import-status');
+    var logList = document.getElementById('ld-tables-import-log');
+    var confirmBox = document.getElementById('ld-tables-confirm');
+    var confirmRow = form.querySelector('.ldx-confirm');
+
+    var logIcons = {
+        applied: 'fa-check-circle',
+        failed: 'fa-circle-xmark',
+        skipped: 'fa-minus-circle'
+    };
+    var logWords = { applied: 'Applied', failed: 'Failed', skipped: 'Skipped' };
+
+    function renderLog(entries) {
+        logList.innerHTML = '';
+        if (!entries || !entries.length) {
+            logList.hidden = true;
+            return;
+        }
+
+        entries.forEach(function(entry) {
+            var item = document.createElement('li');
+            item.className = 'is-' + entry.status;
+
+            var icon = document.createElement('i');
+            icon.className = 'fas ' + (logIcons[entry.status] || 'fa-circle');
+            icon.setAttribute('aria-hidden', 'true');
+
+            var label = document.createElement('span');
+            label.className = 'ldx-log-label';
+            label.textContent = entry.label + (entry.tables && entry.tables.length ? ': ' + entry.tables.join(', ') : '');
+
+            var meta = document.createElement('span');
+            meta.className = 'ldx-log-meta';
+            meta.textContent = logWords[entry.status] || entry.status;
+            if (entry.line) meta.textContent += ' on line ' + entry.line;
+            if (entry.message) meta.textContent += ' — ' + entry.message;
+
+            item.appendChild(icon);
+            item.appendChild(label);
+            item.appendChild(meta);
+            logList.appendChild(item);
+        });
+
+        logList.hidden = false;
+    }
+
+    form.addEventListener('submit', function(event) {
+        event.preventDefault();
+        var mode = event.submitter && event.submitter.value === 'validate' ? 'validate' : 'import';
+        var buttons = Array.from(form.querySelectorAll('button[type="submit"]'));
+        var formData = new FormData(form);
+        formData.append('mode', mode);
+
+        buttons.forEach(function(button) { button.disabled = true; });
+        status.classList.remove('is-success', 'is-error');
+        confirmRow.classList.remove('is-required');
+        logList.hidden = true;
+        status.textContent = mode === 'validate' ? 'Checking the file...' : 'Importing tables...';
+
+        fetch('pages/admin/ajax/import-ld-tables.php', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-Token': window.CSRF_TOKEN || (document.querySelector('meta[name="csrf-token"]') || {}).content || ''
+            },
+            body: formData
+        })
+        .then(function(response) {
+            return response.text().then(function(text) {
+                var result;
+                try {
+                    result = JSON.parse(text);
+                } catch (error) {
+                    result = { success: false, message: text.slice(0, 300) || 'The server returned an unexpected response.' };
+                }
+                return { ok: response.ok, result: result };
+            });
+        })
+        .then(function(payload) {
+            var result = payload.result || {};
+            renderLog(result.log);
+
+            if (!payload.ok || !result.success) {
+                status.textContent = result.message || 'The file could not be processed.';
+                status.classList.add('is-error');
+                if (result.needsConfirm) {
+                    confirmBox.checked = false;
+                    confirmRow.classList.add('is-required');
+                    confirmBox.focus();
+                }
+                if (window.showToast) window.showToast(status.textContent, 'error');
+                return;
+            }
+
+            status.textContent = result.message;
+            status.classList.add('is-success');
+            if (window.showToast) window.showToast(result.message, 'success');
+            if (mode === 'import') form.reset();
+        })
+        .catch(function(error) {
+            status.textContent = error.message || 'Unable to send the file.';
             status.classList.add('is-error');
             if (window.showToast) window.showToast(status.textContent, 'error');
         })
