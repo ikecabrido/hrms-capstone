@@ -364,6 +364,9 @@ try {
                         <strong><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Course assistant</strong>
                         <p>Ask for suggestions as you build your course.</p>
                     </div>
+                    <button type="button" class="course-ai-chat-test" data-course-ai-chat-test title="Test AI connection">
+                        <i class="fas fa-vial" aria-hidden="true"></i> Test
+                    </button>
                     <button type="button" class="course-ai-chat-close" data-course-ai-chat-close aria-label="Close course assistant"><i class="fas fa-times" aria-hidden="true"></i></button>
                 </header>
                 <div class="course-ai-chat-messages" data-course-ai-chat-messages role="log" aria-live="polite" aria-relevant="additions text">

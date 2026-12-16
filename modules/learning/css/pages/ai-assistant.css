@@ -3414,6 +3414,34 @@
     cursor: pointer;
 }
 
+.course-ai-chat-test {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.45rem 0.75rem;
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    margin-left: 0.5rem;
+}
+
+.course-ai-chat-test:hover {
+    background: rgba(255, 255, 255, 0.22);
+}
+
+.course-ai-chat-test:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.course-ai-chat-test i {
+    font-size: 0.85rem;
+}
+
 .course-ai-chat-messages {
     display: flex;
     flex: 1 1 auto;
