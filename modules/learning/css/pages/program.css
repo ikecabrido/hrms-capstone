@@ -3,10 +3,10 @@
 .program-page,
 .program-eval-page,
 .program-feedback-page,
-.program-observation-page,
-.program-quiz-integrity-page,
-.program-recommendation-page,
-.program-recognition-page {
+.program-observations-page,
+.quiz-integrity-page,
+.performance-recommendations-page,
+.recognition-unlocks-page {
     --pm-radius: 16px;
     --pm-radius-sm: 10px;
     --pm-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
