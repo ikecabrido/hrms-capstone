@@ -512,6 +512,7 @@ try {
         // Data insert pass inside a transaction so a bad INSERT can be rolled back
         $pdo->beginTransaction();
         $dataTransactionActive = true;
+        $failedInserts = [];
         foreach ($dataStatements as $statement) {
             $line = $statement['line'];
             $sql = trim($statement['sql']);
@@ -519,18 +520,30 @@ try {
                 continue;
             }
             if (!preg_match($insertPattern, $sql, $matches)) {
-                $failure = ['item' => ['line' => $line, 'sql' => $sql], 'error' => new InvalidArgumentException(
-                    'The file contains an INSERT statement that is not in the Learning export format.'
-                ), 'phase' => 'data'];
-                break;
+                $log[] = [
+                    'index' => null,
+                    'line' => $line,
+                    'action' => 'insert_row',
+                    'tables' => [],
+                    'status' => 'failed',
+                    'message' => 'Not in Learning export INSERT format.',
+                ];
+                $failedInserts[] = ['line' => $line, 'error' => 'Not in export format'];
+                continue;
             }
 
             $table = $matches[1];
             if (!isset($tableColumns[$table])) {
-                $failure = ['item' => ['line' => $line, 'sql' => $sql], 'error' => new InvalidArgumentException(
-                    'The export references a table that does not exist in this database: ' . $table
-                ), 'phase' => 'data'];
-                break;
+                $log[] = [
+                    'index' => null,
+                    'line' => $line,
+                    'action' => 'insert_row',
+                    'tables' => [$table],
+                    'status' => 'failed',
+                    'message' => 'Table does not exist in this database.',
+                ];
+                $failedInserts[] = ['line' => $line, 'table' => $table, 'error' => 'Table does not exist'];
+                continue;
             }
 
             preg_match_all('/`((?:``|[^`])+)`/', $matches[2], $columnMatches);
@@ -538,28 +551,51 @@ try {
                 return str_replace('``', '`', $column);
             }, $columnMatches[1]);
             if (!$columns || count($columns) !== count(array_unique($columns))) {
-                $failure = ['item' => ['line' => $line, 'sql' => $sql], 'error' => new InvalidArgumentException(
-                    'The export contains invalid or duplicate column names.'
-                ), 'phase' => 'data'];
-                break;
+                $log[] = [
+                    'index' => null,
+                    'line' => $line,
+                    'action' => 'insert_row',
+                    'tables' => [$table],
+                    'status' => 'failed',
+                    'message' => 'Invalid or duplicate column names.',
+                ];
+                $failedInserts[] = ['line' => $line, 'table' => $table, 'error' => 'Invalid columns'];
+                continue;
             }
 
             $availableColumns = array_flip($tableColumns[$table]);
+            $badColumn = null;
             foreach ($columns as $column) {
                 if (!isset($availableColumns[$column])) {
-                    $failure = ['item' => ['line' => $line, 'sql' => $sql], 'error' => new InvalidArgumentException(
-                        'The export references a column that does not exist in ' . $table . ': ' . $column
-                    ), 'phase' => 'data'];
-                    break 2;
+                    $badColumn = $column;
+                    break;
                 }
+            }
+            if ($badColumn !== null) {
+                $log[] = [
+                    'index' => null,
+                    'line' => $line,
+                    'action' => 'insert_row',
+                    'tables' => [$table],
+                    'status' => 'failed',
+                    'message' => 'Column does not exist: ' . $badColumn,
+                ];
+                $failedInserts[] = ['line' => $line, 'table' => $table, 'error' => 'Unknown column: ' . $badColumn];
+                continue;
             }
 
             $values = parseExportValueList($matches[3]);
             if (count($values) !== count($columns)) {
-                $failure = ['item' => ['line' => $line, 'sql' => $sql], 'error' => new InvalidArgumentException(
-                    'The export row has a different number of values and columns.'
-                ), 'phase' => 'data'];
-                break;
+                $log[] = [
+                    'index' => null,
+                    'line' => $line,
+                    'action' => 'insert_row',
+                    'tables' => [$table],
+                    'status' => 'failed',
+                    'message' => 'Row has ' . count($values) . ' values but ' . count($columns) . ' columns.',
+                ];
+                $failedInserts[] = ['line' => $line, 'table' => $table, 'error' => 'Value/column count mismatch'];
+                continue;
             }
 
             $signature = $table . ':' . implode(',', $columns);
@@ -571,20 +607,31 @@ try {
                 $placeholders = implode(', ', array_fill(0, count($columns), '?'));
                 $preparedStatements[$signature] = $pdo->prepare('INSERT INTO ' . $quotedTable . ' (' . $quotedColumns . ') VALUES (' . $placeholders . ')');
             }
-            $preparedStatements[$signature]->execute($values);
-
-            $importedRows++;
-            $log[] = [
-                'index' => null,
-                'line' => $line,
-                'action' => 'insert_row',
-                'tables' => [$table],
-                'status' => 'applied',
-                'message' => '',
-            ];
+            try {
+                $preparedStatements[$signature]->execute($values);
+                $importedRows++;
+                $log[] = [
+                    'index' => null,
+                    'line' => $line,
+                    'action' => 'insert_row',
+                    'tables' => [$table],
+                    'status' => 'applied',
+                    'message' => '',
+                ];
+            } catch (Throwable $e) {
+                $log[] = [
+                    'index' => null,
+                    'line' => $line,
+                    'action' => 'insert_row',
+                    'tables' => [$table],
+                    'status' => 'failed',
+                    'message' => $e->getMessage(),
+                ];
+                $failedInserts[] = ['line' => $line, 'table' => $table, 'error' => $e->getMessage()];
+            }
         }
 
-        if (!$failure) {
+        if (!$failedInserts) {
             $pdo->commit();
             $dataTransactionActive = false;
         } else {
@@ -628,6 +675,23 @@ if ($failure !== null) {
         'message' => $detail . ($appliedSchema > 0 || $importedRows > 0
             ? ' Partial changes were applied — table structures cannot be rolled back, so check the schema before retrying.'
             : ' No changes were applied.'),
+    ]);
+}
+
+if (!empty($failedInserts)) {
+    $sample = $failedInserts[0];
+    $detail = 'Data import had ' . count($failedInserts) . ' failed row' . (count($failedInserts) === 1 ? '' : 's')
+        . '. First failure: line ' . ($sample['line'] ?? '?')
+        . ($sample['table'] ? ' (' . $sample['table'] . ')' : '')
+        . ': ' . $sample['error'];
+
+    tablesResponse(422, [
+        'success' => false,
+        'log' => $log,
+        'applied_schema' => $appliedSchema,
+        'imported_rows' => $importedRows,
+        'failed_inserts' => count($failedInserts),
+        'message' => $detail . ' Partial data was imported — some rows may be missing. Check the log and retry with a clean file or clear existing data first.',
     ]);
 }
 
