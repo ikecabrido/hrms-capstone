@@ -1,8 +1,4 @@
-/* Hallmark · v2.0.0 · modules/learning/css/styles.css
-   Critique: stylesheet imports; links get plain underlines via tokens
-   Waive: none
-*/
-@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900&family=Mozilla+Headline:wght@200..700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Mozilla+Headline:wght@200..700&display=swap');
 
 /*Components CSS*/
 @import url('components/dropdown.css');
@@ -25,15 +21,3 @@
 @import url('base/reset.css');
 @import url('base/global.css');
 
-/* Plain underline for links (Hallmark: plain underline style) */
-a {
-    text-decoration: underline;
-    text-underline-offset: 2px;
-    text-decoration-color: var(--link-underline);
-    color: var(--link);
-}
-
-a:focus-visible {
-    outline: 2px solid var(--link);
-    outline-offset: 2px;
-}

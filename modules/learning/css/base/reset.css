@@ -1,9 +1,6 @@
-/* Hallmark · v2.0.0 · modules/learning/css/base/reset.css
-   Critique: universal reset; font-family lives in variables.css :root
-   Waive: none
-*/
 * {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
+    font-family: 'Inter', sans-serif;
 }
