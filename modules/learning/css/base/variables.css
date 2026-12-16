@@ -1,5 +1,9 @@
+/* Hallmark · v2.0.0 · modules/learning/css/base/variables.css
+   Critique: base colour tokens; reset font-family moved here from reset.css
+   Waive: none
+*/
 :root {
-    --primary: rgba(32, 0, 130, 1); 
+    --primary: rgba(32, 0, 130, 1);
     --text: rgba(51, 65, 85, 1);
     --surface: rgba(255, 255, 255, 1);
     --border: rgba(186, 186, 186, 1);
@@ -10,4 +14,81 @@
     --danger: #e53e3e;
     --sidebar-width: 252px;
     --header-height: 60px;
+    --font-body: 'Inter', sans-serif;
+    --font-display: 'Mozilla Headline', sans-serif;
+    --link: var(--primary);
+    --link-underline: var(--primary);
+    --surface-on-primary: rgba(255, 255, 255, 0.86);
+    --surface-on-primary-faint: rgba(255, 255, 255, 0.78);
+    --surface-on-primary-subtle: rgba(255, 255, 255, 0.14);
+    --surface-on-primary-card: rgba(255, 255, 255, 0.08);
+    --surface-on-primary-border: rgba(255, 255, 255, 0.12);
+    --overlay-dark: rgba(0, 0, 0, 0.5);
+    --shadow-sm: rgba(0, 0, 0, 0.1);
+    --card-dark: rgba(30, 41, 59, 1);
+    --sidebar-dark: rgba(20, 10, 60, 1);
+    --header-dark: rgba(20, 10, 60, 1);
+    --active-bg-dark: rgba(99, 102, 241, 0.3);
+    --overlay-medium: rgba(0, 0, 0, 0.45);
+    --primary-subtle: rgba(32, 0, 130, 0.08);
+    --primary-subtle-light: rgba(32, 0, 130, 0.04);
+    --primary-shadow: rgba(32, 0, 130, 0.18);
+    --primary-shadow-md: rgba(32, 0, 130, 0.25);
+    --primary-bg-light: rgba(81, 70, 183, 0.05);
+    --surface-light: #e8e4f0;
+    --surface-white-transparent: rgba(255, 255, 255, 0.7);
+    --surface-white-opaque: rgba(255, 255, 255, 0.95);
+    --success: #059669;
+    --success-dark: #047857;
+    --success-subtle: rgba(16, 185, 129, 0.12);
+    --success-border: rgba(16, 185, 129, 0.22);
+    --warning: #b45309;
+    --warning-dark: #92400e;
+    --warning-subtle: rgba(245, 158, 11, 0.14);
+    --warning-border: rgba(245, 158, 11, 0.25);
+    --danger-dark: #b91c1c;
+    --danger-subtle: rgba(220, 38, 38, 0.12);
+    --danger-border: rgba(220, 38, 38, 0.2);
+    --danger-subtle-light: rgba(220, 38, 38, 0.06);
+    --muted-dark: #475569;
+    --muted-subtle: rgba(100, 116, 139, 0.12);
+    --muted-border: rgba(100, 116, 139, 0.2);
+    --muted-subtle-light: rgba(100, 116, 139, 0.15);
+    --surface-dark-subtle: rgba(15, 23, 42, 0.07);
+    --primary-dark: #250063;
+}
+
+[data-theme="dark"] {
+    --primary: rgba(99, 102, 241, 1);
+    --text: rgba(147, 197, 253, 1);
+    --surface: rgba(15, 23, 42, 1);
+    --border: rgba(51, 65, 85, 1);
+    --muted: rgba(148, 163, 184, 1);
+    --accent: rgb(79, 70, 229);
+    --black: rgb(255, 255, 255);
+    --bg-subtle: rgba(15, 23, 42, 1);
+    --surface-on-primary: rgba(255, 255, 255, 0.86);
+    --surface-on-primary-faint: rgba(255, 255, 255, 0.78);
+    --surface-on-primary-subtle: rgba(255, 255, 255, 0.14);
+    --surface-on-primary-card: rgba(255, 255, 255, 0.08);
+    --surface-on-primary-border: rgba(255, 255, 255, 0.12);
+    --overlay-dark: rgba(0, 0, 0, 0.5);
+    --shadow-sm: rgba(0, 0, 0, 0.28);
+    --card-dark: #111a2e;
+    --primary-subtle: rgba(148, 163, 184, 0.1);
+    --primary-subtle-light: rgba(148, 163, 184, 0.05);
+    --primary-shadow: rgba(0, 0, 0, 0.28);
+    --primary-bg-light: rgba(148, 163, 184, 0.05);
+    --success-subtle: rgba(16, 185, 129, 0.12);
+    --success-border: rgba(16, 185, 129, 0.22);
+    --success-text: #6ee7b7;
+    --warning-subtle: rgba(245, 158, 11, 0.14);
+    --warning-border: rgba(245, 158, 11, 0.25);
+    --warning-text: #fcd34d;
+    --danger-subtle: rgba(220, 38, 38, 0.12);
+    --danger-border: rgba(220, 38, 38, 0.2);
+    --danger-text: #fca5a5;
+    --muted-subtle: rgba(100, 116, 139, 0.12);
+    --muted-border: rgba(100, 116, 139, 0.2);
+    --surface-dark-subtle: rgba(15, 23, 42, 0.07);
 }

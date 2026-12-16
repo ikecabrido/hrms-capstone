@@ -1,7 +1,11 @@
+/* Hallmark · v2.0.0 · modules/learning/css/layout/sidebar.css
+   Critique: sidebar navigation; purple-to-blue gradient removed, transition: all split, literals moved to tokens
+   Waive: none
+*/
     .sidebar {
-        --sidebar-end: #3b32c9;
+        --sidebar-end: var(--accent);
         width: var(--sidebar-width);
-        background: linear-gradient(180deg, var(--primary) 0%, var(--sidebar-end) 100%);
+        background: var(--primary);
         padding: 1.2rem 1.3rem;
         top: 0;
         left: 0;
@@ -9,7 +13,7 @@
         height: 100vh;
         overflow-y: auto;
         z-index: 1000;
-        transition: transform 0.3s ease;
+        transition: transform 0.3s ease, background 0.3s ease;
         display: flex;
         flex-direction: column;
     }
@@ -41,10 +45,10 @@
         width: 34px;
         height: 34px;
         padding: 0;
-        border: 1px solid rgba(255, 255, 255, 0.14);
+        border: 1px solid var(--surface-on-primary-subtle);
         border-radius: 50%;
-        background: rgba(255, 255, 255, 0.08);
-        color: rgba(255, 255, 255, 0.88);
+        background: var(--surface-on-primary-card);
+        color: var(--surface-on-primary);
         font-size: 1.1rem;
         cursor: pointer;
         box-shadow: 0 4px 12px rgba(13, 0, 60, 0.18);
@@ -53,7 +57,7 @@
 
     .sidebar-close:hover,
     .sidebar-close:focus-visible {
-        background: rgba(255, 255, 255, 0.14);
+        background: var(--surface-on-primary-subtle);
         box-shadow: 0 6px 16px rgba(13, 0, 60, 0.26);
         transform: translateY(-1px);
     }
@@ -73,14 +77,14 @@
         text-align: center;
         margin-bottom: 2rem;
         padding-bottom: 1.5rem;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+        border-bottom: 1px solid var(--surface-on-primary-subtle);
     }
 
     .user_avatar {
         width: 80px;
         height: 80px;
-        background: rgba(255, 255, 255, 0.08);
-        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: var(--surface-on-primary-card);
+        border: 1px solid var(--surface-on-primary-subtle);
         border-radius: 50%;
         display: flex;
         align-items: center;
@@ -88,7 +92,7 @@
         margin: 0 auto 1rem;
         font-size: 2rem;
         font-weight: bold;
-        color: rgba(255, 255, 255, 0.94);
+        color: var(--surface-on-primary);
         overflow: hidden;
     }
 
@@ -139,7 +143,7 @@
 
     .employee_name {
         font-size: 12px;
-        color: rgba(255, 255, 255, 0.94);
+        color: var(--surface-on-primary);
         font-weight: bold;
     }
 
@@ -151,7 +155,7 @@
 
     .employee_position {
         font-size: 14px;
-        color: rgba(255, 255, 255, 0.78);
+        color: var(--surface-on-primary-faint);
         font-weight: bold;
     }
 
@@ -196,7 +200,7 @@
         margin-top: auto;
         padding: 0.75rem 0 0.25rem;
         background: var(--sidebar-end);
-        border-top: 1px solid rgba(255, 255, 255, 0.14);
+        border-top: 1px solid var(--surface-on-primary-subtle);
     }
 
     .learner-tools-layout {
@@ -269,11 +273,11 @@
         align-items: center;
         gap: 0.8rem;
         padding: 0.8rem 0.5rem;
-        color: rgba(255, 255, 255, 0.86);
+        color: var(--surface-on-primary);
         text-decoration: none;
         border-radius: 8px;
         margin-bottom: 0.5rem;
-        transition: all 0.3s ease;
+        transition: background 0.3s ease, color 0.3s ease;
         font-size: 0.95rem;
     }
 
@@ -284,16 +288,16 @@
     }
 
     .sidebar .menu-link:hover {
-        background: rgba(255, 255, 255, 0.06);
-        color: #ffffff;
-        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+        background: var(--surface-on-primary-card);
+        color: var(--surface);
+        box-shadow: inset 0 0 0 1px var(--surface-on-primary-border);
         transform: translateX(4px);
     }
 
     .sidebar .menu-link.active,
     .sidebar .active-menu-link {
         background: rgba(18, 10, 96, 0.32);
-        color: #ffffff;
+        color: var(--surface);
         box-shadow:
             inset 0 0 0 1px rgba(196, 201, 255, 0.18),
             0 8px 18px rgba(37, 47, 190, 0.20);
@@ -301,7 +305,7 @@
 
     .separator {
         height: 0.5px;
-        background: rgba(255, 255, 255, 0.14);
+        background: var(--surface-on-primary-subtle);
         margin: 1rem 0;
     }
 
@@ -313,7 +317,7 @@
         text-decoration: none;
         border-radius: 8px;
         margin-bottom: 0.5rem;
-        transition: all 0.3s ease;
+        transition: background 0.3s ease, color 0.3s ease;
         font-size: 0.95rem;
     }
 
@@ -324,7 +328,7 @@
         left: 0;
         width: 100%;
         height: 100%;
-        background: rgba(0, 0, 0, 0.5);
+        background: var(--overlay-dark);
         z-index: 998;
         opacity: 0;
         transition: opacity 0.3s ease;

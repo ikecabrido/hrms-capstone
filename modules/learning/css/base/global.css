@@ -1,5 +1,13 @@
+/* Hallmark · v2.0.0 · modules/learning/css/base/global.css
+   Critique: global layout; colours via variables.css tokens; overflow-x clip on html/body
+   Waive: none
+*/
+html {
+    overflow-x: clip;
+}
 body {
-    background: #ffffff;
+    overflow-x: clip;
+    background: var(--surface);
 }
 
 .main-content {
@@ -9,7 +17,7 @@ body {
     padding: 2rem;
     transition: margin-left 0.3s ease;
     position: relative;
-    background: #ffffff;
+    background: var(--surface);
 }
 
 .container {
