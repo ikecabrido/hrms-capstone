@@ -127,6 +127,10 @@ try {
                             <input id="ld-tables-confirm" type="checkbox" name="confirm" value="1">
                             <span>Confirm destructive changes. Dropped or rewritten tables cannot be recovered here.</span>
                         </label>
+                        <label class="ldx-confirm" for="ld-tables-clear-first">
+                            <input id="ld-tables-clear-first" type="checkbox" name="clear_first" value="1">
+                            <span>Clear existing table data before import (prevents duplicate key errors on restore).</span>
+                        </label>
                         <div class="ldx-actions">
                             <button type="submit" value="validate" class="ldx-btn ghost">
                                 <i class="fas fa-circle-check" aria-hidden="true"></i> Validate file

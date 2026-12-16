@@ -90,6 +90,7 @@ if ($contents === false || trim($contents) === '') {
 
 $validateOnly = ($_POST['mode'] ?? 'import') === 'validate';
 $confirmed = (string) ($_POST['confirm'] ?? '') === '1';
+$clearFirst = (string) ($_POST['clear_first'] ?? '') === '1';
 $database = (string) $pdo->query('SELECT DATABASE()')->fetchColumn();
 
 // ── Split file into statements ───────────────────────────────────────────────
@@ -418,12 +419,16 @@ $log = [];
 $appliedSchema = 0;
 $importedRows = 0;
 $foreignKeysDisabled = false;
+$dataTransactionActive = false;
 $failure = null;
 
+// ── Disable FK checks, apply schema, then import data ──
+// MySQL implicitly commits DDL (CREATE/ALTER TABLE), so no transaction wraps
+// the schema pass. Only the data INSERT pass uses a transaction so a bad row
+// can't leave partial rows behind.
 try {
     $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
     $foreignKeysDisabled = true;
-    $pdo->beginTransaction();
 
     // ── Schema pass ──
     foreach ($schemaPlan as $item) {
@@ -450,6 +455,10 @@ try {
             ];
             $appliedSchema++;
         } catch (Throwable $e) {
+            // CREATE TABLE failures block data import — stop.
+            // ALTER TABLE failures are non-fatal: the table already exists
+            // with most of its structure; log and continue.
+            $isCreateTable = $item['action'] === 'create_table';
             $log[] = [
                 'index' => $item['index'],
                 'line' => $item['line'],
@@ -458,14 +467,16 @@ try {
                 'status' => 'failed',
                 'message' => $e->getMessage(),
             ];
-            $failure = ['item' => $item, 'error' => $e, 'phase' => 'schema'];
-            break;
+            if ($isCreateTable) {
+                $failure = ['item' => $item, 'error' => $e, 'phase' => 'schema'];
+                break;
+            }
         }
     }
 
     // ── Data pass ──
     if (!$failure && $dataStatements) {
-        // Build column metadata for INSERT validation
+        // Build column metadata for INSERT validation and table listing.
         $tableColumns = [];
         $metadata = $pdo->query("SELECT TABLE_NAME, COLUMN_NAME
             FROM information_schema.COLUMNS
@@ -475,91 +486,32 @@ try {
             $tableColumns[$column['TABLE_NAME']][] = $column['COLUMN_NAME'];
         }
 
+        // Optionally clear existing data so restored rows don't collide
+        // with auto_increment values already in the tables.
+        if ($clearFirst) {
+            $tableNames = array_keys($tableColumns);
+            if ($tableNames) {
+                $quoted = implode(', ', array_map(static function ($t) {
+                    return '`' . str_replace('`', '``', $t) . '`';
+                }, $tableNames));
+                $pdo->exec('TRUNCATE TABLE ' . $quoted);
+                $log[] = [
+                    'index' => null,
+                    'line' => null,
+                    'action' => 'truncate_tables',
+                    'tables' => $tableNames,
+                    'status' => 'applied',
+                    'message' => 'Cleared existing data before import.',
+                ];
+            }
+        }
+
         $insertPattern = '/^INSERT INTO `(ld_[A-Za-z0-9_]+)` \((`(?:``|[^`])+`(?:, `(?:``|[^`])+`)*)\) VALUES \((.*)\);$/D';
         $preparedStatements = [];
 
-        function parseExportValueList(string $source): array
-        {
-            $values = [];
-            $length = strlen($source);
-            $position = 0;
-
-            while ($position < $length) {
-                while ($position < $length && ctype_space($source[$position])) {
-                    $position++;
-                }
-                if ($position >= $length) {
-                    throw new InvalidArgumentException('Invalid exported row: a value is missing.');
-                }
-
-                if ($source[$position] === "'") {
-                    $position++;
-                    $value = '';
-                    $closed = false;
-                    while ($position < $length) {
-                        $character = $source[$position];
-                        if ($character === "\\") {
-                            if ($position + 1 >= $length) {
-                                throw new InvalidArgumentException('Invalid exported row: incomplete string escape.');
-                            }
-                            $position++;
-                            $escaped = $source[$position];
-                            $escapeMap = [
-                                '0' => "\0", 'b' => "\x08", 'n' => "\n", 'r' => "\r",
-                                't' => "\t", 'Z' => "\x1a", '\\' => '\\', "'" => "'", '"' => '"',
-                            ];
-                            $value .= $escapeMap[$escaped] ?? $escaped;
-                            $position++;
-                            continue;
-                        }
-                        if ($character === "'") {
-                            if ($position + 1 < $length && $source[$position + 1] === "'") {
-                                $value .= "'";
-                                $position += 2;
-                                continue;
-                            }
-                            $position++;
-                            $closed = true;
-                            break;
-                        }
-                        $value .= $character;
-                        $position++;
-                    }
-                    if (!$closed) {
-                        throw new InvalidArgumentException('Invalid exported row: unterminated string.');
-                    }
-                    $values[] = $value;
-                } else {
-                    $remaining = substr($source, $position);
-                    if (preg_match('/^NULL(?=\s*(?:,|$))/i', $remaining, $match)) {
-                        $values[] = null;
-                        $position += strlen($match[0]);
-                    } elseif (preg_match('/^0x([0-9a-f]*)/i', $remaining, $match)) {
-                        $values[] = hex2bin($match[1]);
-                        $position += strlen($match[0]);
-                    } elseif (preg_match('/^-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/', $remaining, $match)) {
-                        $values[] = $match[0];
-                        $position += strlen($match[0]);
-                    } else {
-                        throw new InvalidArgumentException('Unsupported SQL value in exported row.');
-                    }
-                }
-
-                while ($position < $length && ctype_space($source[$position])) {
-                    $position++;
-                }
-                if ($position === $length) {
-                    break;
-                }
-                if ($source[$position] !== ',') {
-                    throw new InvalidArgumentException('Invalid exported row: expected a comma between values.');
-                }
-                $position++;
-            }
-
-            return $values;
-        }
-
+        // Data insert pass inside a transaction so a bad INSERT can be rolled back
+        $pdo->beginTransaction();
+        $dataTransactionActive = true;
         foreach ($dataStatements as $statement) {
             $line = $statement['line'];
             $sql = trim($statement['sql']);
@@ -631,15 +583,19 @@ try {
                 'message' => '',
             ];
         }
-    }
 
-    if (!$failure) {
-        $pdo->commit();
+        if (!$failure) {
+            $pdo->commit();
+            $dataTransactionActive = false;
+        } else {
+            try {
+                $pdo->rollBack();
+            } catch (Throwable $rbErr) {
+                error_log('Could not rollback data import: ' . $rbErr->getMessage());
+            }
+        }
     }
 } catch (Throwable $e) {
-    if ($pdo->inTransaction()) {
-        $pdo->rollBack();
-    }
     $failure = ['item' => null, 'error' => $e, 'phase' => 'unknown'];
 } finally {
     if ($foreignKeysDisabled) {
@@ -647,6 +603,14 @@ try {
             $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
         } catch (Throwable $restoreError) {
             error_log('Could not restore foreign key checks after Learning tables import: ' . $restoreError->getMessage());
+        }
+    }
+    // Ensure any leftover data transaction is rolled back
+    if (isset($dataTransactionActive) && $dataTransactionActive) {
+        try {
+            $pdo->rollBack();
+        } catch (Throwable $rbErr) {
+            // Already rolled back or no transaction
         }
     }
 }
